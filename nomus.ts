@@ -1009,6 +1009,26 @@ export async function buscarPedidosParaPainel(
   return pedidos.map(paraPedidoDoPainel);
 }
 
+/**
+ * Os pedidos destes códigos ("PD 02158") como estão AGORA no Nomus, em lotes de 20 por consulta. A baixa (item atendido ou
+ * cancelado) não muda a data de modificação do pedido, então quem precisa do status em dia tem de perguntar pelo código.
+ */
+export async function buscarPedidosPorCodigo(codigos: string[]): Promise<PedidoParaPainel[]> {
+  const { baseUrl, apiKey } = getConfig();
+  if (!baseUrl || !apiKey) throw new Error('NOMUS_BASE_URL / NOMUS_API_KEY não configurados no .env');
+  const validos = [...new Set(codigos.filter((codigo) => /^[\w .\/-]+$/.test(codigo)))];
+  const resultado: PedidoParaPainel[] = [];
+  for (let i = 0; i < validos.length; i += 20) {
+    // O filtro de empresa não entra na consulta (o "ou" entre os códigos misturaria com o "e"): a conferência é depois.
+    const query = validos.slice(i, i + 20).map((codigo) => `codigoPedido=="${codigo}"`).join(',');
+    for (const pedido of await coletarTudo<Pedido>('pedidos', baseUrl, apiKey, query)) {
+      if (pedido.idEmpresa !== undefined && pedido.idEmpresa !== ID_EMPRESA_GFERRO) continue; // instância compartilhada com a Constelha
+      resultado.push(paraPedidoDoPainel(pedido));
+    }
+  }
+  return resultado;
+}
+
 export interface ContaDoPedidoNomus {
   descricaoLancamento: string;
   saldo: number; // o que falta nesta parcela

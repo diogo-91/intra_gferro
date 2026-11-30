@@ -7,7 +7,7 @@
 
 import { copyFile, mkdir, readFile, rename, writeFile } from 'fs/promises';
 import path from 'path';
-import { buscarContasDosPedidos, buscarPedidosParaPainel, nomesDosVendedores, numeroDoCodigoPedido, type PedidoParaPainel } from './nomus';
+import { buscarContasDosPedidos, buscarPedidosParaPainel, buscarPedidosPorCodigo, nomesDosVendedores, numeroDoCodigoPedido, type PedidoParaPainel } from './nomus';
 import { obterDadosPcp, obterItensPcp } from './prazoGferro';
 import { LOJAS, lojaDoVendedor } from './src/data/vendedorLoja';
 import { dataBrParaIso } from './src/pedidosLoja';
@@ -20,6 +20,8 @@ const OBSERVACOES_VERSAO = 2;
 const INTERVALO_ATUALIZACAO_MS = 10 * 60_000; // o que mudou nos pedidos, vendedores e PCP
 const VARREDURA_COMPLETA_A_CADA_MS = 12 * 60 * 60_000; // rede de segurança caso uma mudança não apareça na data de modificação
 const FINANCEIRO_VALIDO_POR_MS = 30 * 60_000;
+// A baixa no Nomus não muda a data de modificação do pedido: de hora em hora o status de todos os liberados é conferido pelo código.
+const CONFERIR_STATUS_A_CADA_MS = 60 * 60_000;
 const MARGEM_DA_MODIFICACAO_MS = 15 * 60_000;
 const DIAS_DA_PRIMEIRA_ETAPA = 30; // pedidos emitidos nesse período entram primeiro, para a tela ter dados em poucos minutos
 const DIAS_DA_SEGUNDA_ETAPA = 120;
@@ -44,6 +46,7 @@ interface Estado {
   versao: 3;
   pedidos: Record<string, PedidoParaPainel>; // só os com status Liberado
   varreduraCompletaEm: number;
+  statusConferidoEm?: number; // última conferência, pelo código, do status de todos os pedidos liberados
   pedidosAtualizadoEm: number;
   historicoCompleto: boolean; // false enquanto a primeira leitura ainda traz os pedidos antigos
   observacoesLidas: boolean; // false até uma leitura completa trazer as observações dos pedidos (Pedidos combinados, contratos)
@@ -193,10 +196,42 @@ async function varreduraCompleta(atual: Estado, inicio: number): Promise<void> {
   }
   atual.pedidos = novos;
   atual.pedidosAtualizadoEm = inicio;
+  atual.statusConferidoEm = inicio;
   atual.varreduraCompletaEm = inicio;
   atual.historicoCompleto = true;
   atual.observacoesLidas = true;
   atual.observacoesVersao = OBSERVACOES_VERSAO;
+}
+
+/**
+ * Relê estes pedidos pelo código e tira da lista os que não estão mais Liberados (baixados ou cancelados no Nomus). Pedido que o
+ * Nomus não devolver continua como está. Devolve quantos saíram.
+ */
+async function conferirStatus(atual: Estado, pedidos: PedidoParaPainel[]): Promise<number> {
+  if (pedidos.length === 0) return 0;
+  const agora = new Map((await buscarPedidosPorCodigo(pedidos.map((p) => p.codigoPedido))).map((p) => [p.id, p]));
+  let sairam = 0;
+  for (const { id } of pedidos) {
+    const lido = agora.get(id);
+    if (!lido || !(id in atual.pedidos)) continue;
+    if (ehPedidoLiberado(lido.itens)) atual.pedidos[id] = lido;
+    else {
+      delete atual.pedidos[id];
+      sairam++;
+    }
+  }
+  return sairam;
+}
+
+/**
+ * Confere agora no Nomus o status dos pedidos destes números que a intranet ainda tem como Liberados (a tela de Entregas usa
+ * nos pedidos já entregues, para o "Aguardando baixa no Nomus" acompanhar as baixas em poucos minutos).
+ */
+export async function conferirPedidosNoNomus(numeros: number[]): Promise<void> {
+  const atual = await carregarDoDisco();
+  const procurados = new Set(numeros);
+  const pedidos = Object.values(atual.pedidos).filter((p) => procurados.has(numeroDoCodigoPedido(p.codigoPedido) ?? -1));
+  if ((await conferirStatus(atual, pedidos)) > 0) await persistir();
 }
 
 async function executarAtualizacao(relerFinanceiro: boolean): Promise<void> {
@@ -219,6 +254,12 @@ async function executarAtualizacao(relerFinanceiro: boolean): Promise<void> {
     }
     atual.pedidos = pedidos;
     atual.pedidosAtualizadoEm = inicio;
+    // "Atualizar" pedido na tela (relerFinanceiro) confere na hora; senão, uma vez por hora.
+    if (relerFinanceiro || inicio - (atual.statusConferidoEm ?? 0) > CONFERIR_STATUS_A_CADA_MS) {
+      const baixados = await conferirStatus(atual, Object.values(atual.pedidos));
+      atual.statusConferidoEm = inicio;
+      if (baixados > 0) console.log(`[pedidos-abertos] ${baixados} pedido(s) com baixa no Nomus saíram da lista`);
+    }
   }
   await atualizarPcp(atual); // rápido; o financeiro (mais lento) vem depois
   await persistir(); // a tela já pode mostrar os pedidos enquanto o financeiro é lido

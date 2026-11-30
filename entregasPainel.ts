@@ -5,7 +5,7 @@
 import { copyFile, mkdir, readFile, rename, writeFile } from 'fs/promises';
 import path from 'path';
 import { buscarContasDosPedidos, buscarFormasPagamento, buscarPedidosDasEntregas, nomesDosVendedores, numeroDoCodigoPedido, pedidosDoCacheDoPainel, type ContaDoPedidoNomus, type PedidoDaEntregaNomus } from './nomus';
-import { numerosLiberadosNoNomus } from './pedidosAbertos';
+import { conferirPedidosNoNomus, numerosLiberadosNoNomus } from './pedidosAbertos';
 import { LOJAS, lojaDoVendedor } from './src/data/vendedorLoja';
 import { classificarPrazoEntrega, codigoDoPedido, numeroDoPedido, resumirRecebimento, type EntregaLinha, type RespostaEntregas } from './src/entregas';
 
@@ -219,11 +219,24 @@ async function atualizarDadosDoNomus(atual: Estado): Promise<void> {
   }
 }
 
+/** Pedidos já entregues que ainda constam como Liberados: confere no Nomus se a baixa foi dada (sem falhar a atualização). */
+async function conferirBaixas(atual: Estado): Promise<void> {
+  try {
+    const liberados = await numerosLiberadosNoNomus();
+    if (!liberados) return;
+    const entregues = new Set(atual.entregas.map((entrega) => numeroDoPedido(entrega.pedido)!).filter((numero) => liberados.has(numero)));
+    if (entregues.size > 0) await conferirPedidosNoNomus([...entregues]);
+  } catch (e: any) {
+    console.error('[entregas] não foi possível conferir as baixas no Nomus:', e?.message ?? e);
+  }
+}
+
 async function executarAtualizacao(): Promise<void> {
   const atual = await carregarDoDisco();
   const inicio = Date.now();
   await atualizarDoApontamento(atual);
   await persistir(); // as entregas já aparecem na tela enquanto o Nomus é lido
+  await conferirBaixas(atual);
   await atualizarDadosDoNomus(atual);
   atual.ultimoErro = null;
   await persistir();
