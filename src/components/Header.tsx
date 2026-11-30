@@ -12,6 +12,7 @@ import {
   LogOut
 } from 'lucide-react';
 import { User, NotificationItem, TabType } from '../types';
+import { AtualizacaoGeral } from './AtualizacaoGeral';
 
 interface HeaderProps {
   user: User;
@@ -26,6 +27,7 @@ interface HeaderProps {
   setMobileMenuOpen: (open: boolean) => void;
   onLogout: () => void;
   podeAbrirChamado: boolean;
+  onMostrarDadosNovos: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -40,6 +42,7 @@ export const Header: React.FC<HeaderProps> = ({
   setMobileMenuOpen,
   onLogout,
   podeAbrirChamado,
+  onMostrarDadosNovos,
 }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -111,6 +114,8 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Right Action Controls */}
           <div className="flex items-center gap-1 sm:gap-3 shrink-0">
+
+            <AtualizacaoGeral onMostrarDadosNovos={onMostrarDadosNovos} />
 
             {podeAbrirChamado && <button
               id="header-new-chamado-btn"

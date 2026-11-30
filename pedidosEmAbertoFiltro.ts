@@ -13,9 +13,52 @@ const TEMPO_LIMITE_MS = 5_000;
 let guardado: { filtro: FiltroEmAberto; em: number } | null = null;
 let consulta: Promise<FiltroEmAberto> | null = null;
 
+const enderecoDoServico = () => ({
+  base: (process.env.PEDIDOS_PCP_URL || 'http://127.0.0.1:3300').replace(/\/+$/, ''),
+  token: (process.env.PEDIDOS_PCP_TOKEN || '').trim(),
+});
+
+/**
+ * Pede ao serviço de pedidos em aberto que releia o Nomus agora ("Atualizar agora" de lá) e espera terminar. Se já houver uma
+ * atualização rodando, espera por ela. Lança erro se o serviço não responder ou avisar que a leitura falhou.
+ */
+export async function atualizarPedidosEmAberto(): Promise<void> {
+  const { base, token } = enderecoDoServico();
+  const cabecalhos: Record<string, string> = { 'x-pedidos': '1', ...(token ? { 'x-pedidos-token': token } : {}) };
+  const chamar = async (caminho: string, metodo: 'GET' | 'POST' = 'GET') => {
+    try {
+      return await fetch(`${base}${caminho}`, { method: metodo, headers: cabecalhos, signal: AbortSignal.timeout(TEMPO_LIMITE_MS * 3) });
+    } catch {
+      throw new Error('O serviço de pedidos em aberto (PCP) não respondeu.');
+    }
+  };
+  const pedido = await chamar('/api/atualizar', 'POST');
+  if (pedido.status !== 202 && pedido.status !== 409) throw new Error(`O serviço de pedidos em aberto (PCP) recusou o pedido (${pedido.status}).`);
+
+  let falhas = 0;
+  for (const limite = Date.now() + 25 * 60_000; Date.now() < limite; ) {
+    await new Promise((ok) => setTimeout(ok, 5_000));
+    let estado: any;
+    try {
+      const resposta = await chamar('/api/atualizacao');
+      if (!resposta.ok) throw new Error(`respondeu ${resposta.status}`);
+      estado = await resposta.json();
+    } catch (erro) {
+      if (++falhas >= 6) throw erro;
+      continue;
+    }
+    falhas = 0;
+    if (!estado?.rodando) {
+      guardado = null; // número mínimo e encerrados são relidos na próxima consulta
+      if (estado?.aviso) throw new Error(String(estado.aviso));
+      return;
+    }
+  }
+  throw new Error('A atualização dos pedidos em aberto (PCP) está demorando demais; ela continua no serviço.');
+}
+
 async function perguntarAoServico(): Promise<FiltroEmAberto> {
-  const base = (process.env.PEDIDOS_PCP_URL || 'http://127.0.0.1:3300').replace(/\/+$/, '');
-  const token = (process.env.PEDIDOS_PCP_TOKEN || '').trim();
+  const { base, token } = enderecoDoServico();
   const ler = async (caminho: string) => {
     const resposta = await fetch(`${base}${caminho}`, { headers: token ? { 'x-pedidos-token': token } : {}, signal: AbortSignal.timeout(TEMPO_LIMITE_MS) });
     if (!resposta.ok) throw new Error(`o serviço de pedidos em aberto respondeu ${resposta.status}`);

@@ -27,6 +27,7 @@ import { submoduloLojaVendas } from './src/modulos';
 import { loginHandler, logoutHandler, meHandler, exigirAutenticacao, exigirAdministrador, exigirPermissaoDeModulo, listarEmailsAdministradores, obterSessao } from './auth';
 import { PREFIXO_PEDIDOS_PCP, proxyPedidosPcp } from './pedidosPcpProxy';
 import { filtroDosPedidosEmAberto } from './pedidosEmAbertoFiltro';
+import { ErroAtualizacaoGeral, estadoDaAtualizacaoGeral, iniciarAtualizacaoGeral } from './atualizacaoGeral';
 import { numeroDoCodigoPedido } from './nomus';
 import { atualizarPermissoesUsuario, cadastrarUsuario, listarUsuarios, redefinirSenhaUsuario, removerUsuario } from './usuarios';
 import { atualizarContaProgramacao, criarContaProgramacao, definirAutorizacaoContaNomus, montarLinhasPeriodo, montarLinhasProgramacao, removerContaProgramacao, validarPeriodo } from './programacaoContas';
@@ -872,6 +873,21 @@ Contexto da GFERRO:
 
   // Dashboard > Pedidos: pedidos em aberto no Nomus, com loja, atraso e o que ainda há a receber. Responde na hora
   // com o último estado guardado (a leitura do Nomus roda em segundo plano).
+  // "Atualizar tudo" (botão do topo): força a releitura de todas as áreas em segundo plano e informa o andamento.
+  app.get('/api/atualizacao-geral', (_req, res) => {
+    res.json(estadoDaAtualizacaoGeral());
+  });
+  app.post('/api/atualizacao-geral', async (req, res) => {
+    try {
+      const sessao = await obterSessao(req);
+      res.status(202).json(iniciarAtualizacaoGeral((sessao?.nome || sessao?.email || 'Intranet').trim()));
+    } catch (error: any) {
+      const conhecido = error instanceof ErroAtualizacaoGeral;
+      if (!conhecido) console.error('Erro ao iniciar a atualização geral:', error);
+      res.status(conhecido ? error.status : 500).json({ error: conhecido ? error.message : 'Não foi possível iniciar a atualização geral.' });
+    }
+  });
+
   app.get('/api/dashboard/pedidos', async (req, res) => {
     try {
       // Os mesmos pedidos de "Pedidos em aberto (PCP)": fora os anteriores ao número mínimo e os encerrados lá.

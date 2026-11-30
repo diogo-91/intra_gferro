@@ -126,6 +126,15 @@ function atualizarRetrato(mes: string): Promise<void> {
   return leitura;
 }
 
+/** Relê agora o mês atual ("Atualizar tudo"); lança erro se a leitura não gerou um retrato novo. */
+export async function atualizarComissoesDoMes(): Promise<void> {
+  const mes = mesAtual();
+  if (mes < MES_INICIAL_COMISSOES) return;
+  const antes = (await carregarRetratos())[mes]?.atualizadoEm ?? 0;
+  await atualizarRetrato(mes);
+  if (((await carregarRetratos())[mes]?.atualizadoEm ?? 0) <= antes) throw new Error('Não foi possível reler o mês no Nomus.');
+}
+
 /** Abre o último retrato guardado no disco e mantém o mês atual atualizado em segundo plano. */
 export function iniciarAtualizacaoComissoes(): void {
   const ciclo = async () => {

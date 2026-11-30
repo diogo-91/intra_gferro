@@ -2731,6 +2731,44 @@ async function getResumoFinanceiroCacheado(mes?: string): Promise<ResumoFinancei
   return resultado.resumo;
 }
 
+/**
+ * Relê agora o financeiro do mês atual (contas e DRE), ignorando a validade do cache ("Atualizar tudo"). Se uma leitura já
+ * estiver em andamento, espera por ela. Falha lança erro e o que estava guardado continua valendo.
+ */
+export async function atualizarFinanceiroDoMes(): Promise<void> {
+  const hoje = new Date();
+  const referencia = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+  const chave = chaveMes(referencia);
+
+  let resumo = cacheResumoFinanceiroEmAndamentoPorMes.get(chave);
+  if (!resumo) {
+    resumo = montarResumoFinanceiro(referencia)
+      .then((lido) => {
+        const novo = { atualizadoEm: Date.now(), resumo: lido };
+        cacheResumoFinanceiroPorMes.set(chave, novo);
+        persistirCacheResumosNoDisco(cacheResumoFinanceiroPorMes);
+        return novo;
+      })
+      .finally(() => { cacheResumoFinanceiroEmAndamentoPorMes.delete(chave); });
+    cacheResumoFinanceiroEmAndamentoPorMes.set(chave, resumo);
+  }
+  await resumo;
+
+  let dre = cacheDreEmAndamentoPorMes.get(chave);
+  if (!dre) {
+    dre = montarDreFinanceira(referencia)
+      .then((lida) => {
+        const novo = { atualizadoEm: Date.now(), dre: lida };
+        cacheDrePorMes.set(chave, novo);
+        persistirCacheDreNoDisco(cacheDrePorMes);
+        return novo;
+      })
+      .finally(() => cacheDreEmAndamentoPorMes.delete(chave));
+    cacheDreEmAndamentoPorMes.set(chave, dre);
+  }
+  await dre;
+}
+
 // Camada de replanejamento local é aplicada FORA do cache do Nomus, sempre na
 // hora — assim mover uma conta pro calendário reflete no próximo GET, sem
 // precisar esperar o cache do Nomus expirar (10 min) ou forçar uma nova

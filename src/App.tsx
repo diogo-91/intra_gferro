@@ -85,6 +85,7 @@ export default function App() {
   };
 
   const [activeTab, setActiveTab] = useState<TabType>('informativos');
+  const [versaoDosDados, setVersaoDosDados] = useState(0);
 
   useEffect(() => {
     if (!sessao || sessao.administrador || sessao.modulos.includes(moduloDaAba(activeTab))) return;
@@ -196,6 +197,7 @@ export default function App() {
         setMobileMenuOpen={setMobileMenuOpen}
         onLogout={handleLogout}
         podeAbrirChamado={!!sessao && (sessao.administrador || sessao.modulos.some((modulo) => modulo === 'servicos' || modulo === 'departamentos'))}
+        onMostrarDadosNovos={() => setVersaoDosDados((v) => v + 1)}
       />
 
       {/* Main Layout Grid */}
@@ -226,7 +228,8 @@ export default function App() {
               </div>
             </div>
           )}
-          {acessoAbaAtiva && <>
+          {/* A chave muda depois de "Atualizar tudo": a tela aberta é montada de novo e busca os dados novos. */}
+          {acessoAbaAtiva && <React.Fragment key={versaoDosDados}>
           {activeTab === 'informativos' && (
             <Dashboard
               user={usuarioAtual}
@@ -316,7 +319,7 @@ export default function App() {
           {activeTab === 'gestao' && <GestaoMetasMensais podeEditar={!!sessao?.administrador} />}
 
           {activeTab === 'usuarios' && sessao?.administrador && <GestaoUsuarios />}
-          </>}
+          </React.Fragment>}
         </main>
       </div>
 
