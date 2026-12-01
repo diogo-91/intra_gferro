@@ -64,6 +64,7 @@ const VENDEDOR_LOJA: Record<string, string> = {
   'Hamilton Ricardo Gonçalves': 'tatui',
   'Samuel Rodrigues da silva': 'tatui', // gerente da Unidade 5
   'Luiz Felipe Cury Hilal': 'tatui',
+  'Guilherme José Miranda': 'tatui',
 };
 
 // Vendedores informados pela GFERRO que ainda não aparecem na API do Nomus.
