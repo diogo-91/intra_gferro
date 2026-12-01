@@ -88,6 +88,12 @@ class LimiteDeErro extends React.Component<{ children: React.ReactNode }, { falh
   }
 }
 
+/** "123 · 82,5%": pedidos e a fatia que representam entre os que têm prazo prometido. */
+const quantidadeEPercentual = (quantidade: number, total: number) =>
+  total > 0 ? `${formatInteiro(quantidade)} · ${((quantidade / total) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : '—';
+const detalhePontualidade = (comPrazo: number) =>
+  comPrazo > 0 ? `pedidos · % sobre ${formatInteiro(comPrazo)} ${comPrazo === 1 ? 'entregue' : 'entregues'} com prazo no Nomus` : 'nenhum pedido com prazo no período';
+
 const Kpi: React.FC<{ titulo: string; valor: string; detalhe: string; classe: string; tituloClasse: string }> = ({ titulo, valor, detalhe, classe, tituloClasse }) => (
   <div className={`rounded-2xl border p-4 ${classe}`}>
     <div className={`text-[11px] font-bold uppercase tracking-wide ${tituloClasse}`}>{titulo}</div>
@@ -433,9 +439,11 @@ const EntregasConteudo: React.FC = () => {
         </div>
       ) : resposta && !periodoInvalido ? (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             <Kpi titulo="Entregas" valor={formatInteiro(totais.entregas)} detalhe={plural(totais.pedidos, 'pedido entregue', 'pedidos entregues')} classe="border-yellow-100 bg-yellow-50/60" tituloClasse="text-yellow-800" />
             <Kpi titulo="Metragem" valor={formatMetrosQuadrados(totais.metragem)} detalhe="somando todas as entregas" classe="border-sky-100 bg-sky-50/60" tituloClasse="text-sky-700" />
+            <Kpi titulo="Entregues no prazo" valor={quantidadeEPercentual(totais.noPrazo, totais.comPrazo)} detalhe={financeiroIncompleto ? notaParcial : detalhePontualidade(totais.comPrazo)} classe="border-emerald-200 bg-emerald-50" tituloClasse="text-emerald-800" />
+            <Kpi titulo="Entregues atrasados" valor={quantidadeEPercentual(totais.atrasados, totais.comPrazo)} detalhe={financeiroIncompleto ? notaParcial : detalhePontualidade(totais.comPrazo)} classe="border-red-200 bg-red-50" tituloClasse="text-red-700" />
             <Kpi titulo="Valor dos pedidos" valor={formatCurrency(totais.valorPedidos)} detalhe="cada pedido conta uma vez" classe="border-neutral-200 bg-neutral-50" tituloClasse="text-neutral-700" />
             <Kpi titulo="Recebido na entrega" valor={formatCurrency(totais.recebidoNaEntrega)} detalhe={financeiroIncompleto ? notaParcial : `${plural(totais.comRecebimentoNaEntrega, 'pedido', 'pedidos')} · falta ${formatCurrency(totais.aReceberNaEntrega)} da cobrança`} classe="border-emerald-100 bg-emerald-50/60" tituloClasse="text-emerald-700" />
             <Kpi titulo="Falta receber" valor={formatCurrency(totais.emAberto)} detalhe={financeiroIncompleto ? notaParcial : 'dos pedidos entregues'} classe="border-orange-100 bg-orange-50/60" tituloClasse="text-orange-700" />
