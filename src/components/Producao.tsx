@@ -641,6 +641,17 @@ export const Producao: React.FC = () => {
 
         {dados && (
           <div className={carregando ? 'opacity-50 pointer-events-none transition-opacity space-y-5' : 'transition-opacity space-y-5'}>
+            {(dados.lancamentosManuais?.length ?? 0) > 0 && (
+              <div className="p-3 rounded-2xl bg-sky-50 border border-sky-200 text-[11px] text-sky-900 space-y-0.5">
+                <span className="font-bold block">Inclui produção lançada manualmente (não apontada no Nomus)</span>
+                {dados.lancamentosManuais!.map((l) => (
+                  <span key={`${l.pedido}-${l.data}`} className="block">
+                    {l.pedido} · {formatarNumeroBr(l.quantidade)} {formatarUnidade(l.unidade)} em {l.data.split('-').reverse().join('/')} · {l.centros.join(', ')}
+                  </span>
+                ))}
+              </div>
+            )}
+
             {cartoes.length === 0 ? (
               <div className="rounded-2xl bg-white border border-neutral-200 p-6 text-center">
                 <span className="text-xs text-neutral-400">Nenhum apontamento registrado neste período.</span>

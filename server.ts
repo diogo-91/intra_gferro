@@ -14,6 +14,8 @@ import { gerarPdfResumoVendas } from './pdfResumoVendas';
 import { gerarPdfRelatorioFinanceiro } from './pdfRelatorioFinanceiro';
 import { gerarPdfRelatorioDetalhado } from './pdfRelatorioDetalhado';
 import { gerarPdfPlanejamentoProducao } from './pdfPlanejamentoProducao';
+import { gerarPdfRelatorioProducao } from './pdfRelatorioProducao';
+import { lancamentosDoPeriodo } from './producaoManual';
 import { COMPOSICAO_MATERIA_PRIMA } from './src/data/composicaoMateriaPrima';
 import { salvarReprogramacao, removerReprogramacao, TipoConta } from './reprogramacoes';
 import { listarFuncionarios, cadastrarFuncionario, removerFuncionario } from './funcionarios';
@@ -1154,6 +1156,17 @@ Contexto da GFERRO:
       const inicio = validarDataIsoQuery(req.query.inicio, 'inicio');
       const fim = validarDataIsoQuery(req.query.fim, 'fim');
       const rotulo = (req.query.rotulo as string) || `${inicio} a ${fim}`;
+      // Período com produção lançada à mão: o PDF do app de Apontamento não a conhece, então a intranet monta o dela.
+      if (lancamentosDoPeriodo(inicio, fim).length > 0) {
+        const relatorio = await getRelatorioProducao(inicio, fim);
+        const doc = new PDFDocument({ margin: 40, size: 'A4', bufferPages: true });
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="relatorio-producao-${inicio}-a-${fim}.pdf"`);
+        doc.pipe(res);
+        gerarPdfRelatorioProducao(doc, { periodoRotulo: rotulo, relatorio, geradoEm: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) });
+        doc.end();
+        return;
+      }
       const resp = await fetch(getPdfRelatorioProducaoUrl(inicio, fim, rotulo));
       if (!resp.ok) throw new Error(`Apontamento de Produção respondeu ${resp.status}`);
       const buffer = Buffer.from(await resp.arrayBuffer());

@@ -230,6 +230,7 @@ export interface ApontamentoDetalhado {
   centro: string;
   idOrdem: number;
   nomeOrdem: string;
+  pedido?: string | null;
   operacao: number;
   descricaoEtapa: string;
   quantidade: number | null;
@@ -247,6 +248,8 @@ export interface RelatorioProducao {
   detalhado: ApontamentoDetalhado[];
   totalApontamentos: number;
   atualizadoEm: string;
+  /** Produção lançada à mão (não apontada no Nomus) que já está somada neste relatório. */
+  lancamentosManuais?: Array<{ pedido: string; data: string; quantidade: number; unidade: string; centros: string[] }>;
 }
 
 export interface ContaReceber {

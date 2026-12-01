@@ -10,6 +10,7 @@
 //   quantidade), nunca um número exato do Nomus.
 
 import type { KanbanProducao, RelatorioProducao, ItemPlanejamentoProducao } from './src/types';
+import { somarLancamentosManuais } from './producaoManual';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 // Kanban é "agora" — cache bem curto, só pra suavizar cliques repetidos/re-render.
@@ -76,7 +77,7 @@ export async function getRelatorioProducao(inicio: string, fim: string): Promise
   const agora = Date.now();
   const cacheado = cacheRelatorioPorChave.get(chave);
   if (cacheado && agora - cacheado.atualizadoEm < CACHE_TTL_RELATORIO_MS) {
-    return cacheado.dado;
+    return somarLancamentosManuais(cacheado.dado, inicio, fim);
   }
 
   let emAndamento = cacheRelatorioEmAndamento.get(chave);
@@ -93,7 +94,7 @@ export async function getRelatorioProducao(inicio: string, fim: string): Promise
     cacheRelatorioEmAndamento.set(chave, emAndamento);
   }
 
-  return cacheado?.dado ?? (await emAndamento);
+  return somarLancamentosManuais(cacheado?.dado ?? (await emAndamento), inicio, fim);
 }
 
 // ---- Planejamento (calendário de agendamento das ordens — aba "Planejamento"
