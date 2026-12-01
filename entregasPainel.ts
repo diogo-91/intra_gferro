@@ -29,6 +29,8 @@ interface Lancamento {
   valor: number | null;
   motoristaId: string;
   caminhaoId: string;
+  /** Entrega lançada à mão no app de Apontamento (sem motorista nem caminhão): o texto que ele manda no lugar do motorista. */
+  motoristaManual?: string;
 }
 
 interface PedidoGuardado {
@@ -125,6 +127,7 @@ async function atualizarDoApontamento(atual: Estado): Promise<void> {
       valor: numeroOuNull(e.valor),
       motoristaId: String(e.motoristaId ?? ''),
       caminhaoId: String(e.caminhaoId ?? ''),
+      ...(e.manual === true && typeof e.motorista === 'string' ? { motoristaManual: e.motorista } : {}),
     }));
   atual.motoristas = Object.fromEntries(motoristas.filter((m) => m?.id && m?.nome).map((m) => [String(m.id), String(m.nome)]));
   atual.caminhoes = Object.fromEntries(caminhoes.filter((c) => c?.id).map((c) => [String(c.id), String(c.placa ?? c.nome ?? '—')]));
@@ -328,7 +331,7 @@ export async function montarRespostaEntregas(inicio: string, fim: string, forcar
       pedido: codigoDoPedido(numero),
       cliente: entrega.cliente,
       metragem: entrega.metragem,
-      motorista: atual.motoristas[entrega.motoristaId] ?? '—',
+      motorista: atual.motoristas[entrega.motoristaId] ?? entrega.motoristaManual ?? '—',
       caminhao: atual.caminhoes[entrega.caminhaoId] ?? '—',
       vendedor,
       loja: (lojaId && nomesLojas.get(lojaId)) || 'Sem loja',
