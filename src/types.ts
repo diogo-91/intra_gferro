@@ -114,6 +114,8 @@ export interface ProdutoRanking {
 }
 
 export interface ResumoVendas {
+  /** Só no resumo de uma loja: a meta do mês definida em Gestão (ou a padrão da loja). */
+  metaVendas?: number;
   totalVendas: number;
   totalValorParafusos: number;
   totalFrete: number;

@@ -17,7 +17,7 @@ import { gerarPdfPlanejamentoProducao } from './pdfPlanejamentoProducao';
 import { COMPOSICAO_MATERIA_PRIMA } from './src/data/composicaoMateriaPrima';
 import { salvarReprogramacao, removerReprogramacao, TipoConta } from './reprogramacoes';
 import { listarFuncionarios, cadastrarFuncionario, removerFuncionario } from './funcionarios';
-import { salvarMetasMensais } from './metasVendas';
+import { obterMetasMensais, salvarMetasMensais } from './metasVendas';
 import { obterEnqueteAtual, criarEnquete, registrarVoto } from './enquetes';
 import * as sac from './sac';
 import { obterDadosPlanilhaSac, atualizarDadosPlanilhaSac, iniciarAtualizacaoAutomaticaPlanilhaSac } from './sacPlanilha';
@@ -655,7 +655,9 @@ Contexto da GFERRO:
       const mes = validarMesQuery(req.query.mes);
       const intervalo = validarIntervaloVendas(req.query.inicio, req.query.fim);
       const resultado = await getResumoVendasPorLoja(periodo as Periodo, lojaId, mes, intervalo);
-      res.json(resultado);
+      // Meta do mês da tela como definida em Gestão > Metas mensais (sem meta salva, vale a padrão da loja).
+      const mesDaMeta = mes ?? intervalo?.inicio.slice(0, 7) ?? new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
+      res.json({ ...resultado, metaVendas: obterMetasMensais(mesDaMeta)[lojaId] });
     } catch (error: any) {
       console.error('Erro ao buscar resumo de vendas por loja no Nomus:', error);
       res.status(error.status || 500).json({ error: error.status ? error.message : 'Erro ao buscar dados do Nomus', details: error.message });
