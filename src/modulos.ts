@@ -32,6 +32,7 @@ export const MODULOS = [
   { id: 'dashboard-mapa', nome: 'Dashboard — Mapa de pedidos' },
   { id: 'financeiro', nome: 'Dashboard Financeiro' },
   { id: 'producao', nome: 'Produção' },
+  { id: 'dashboard-estoque', nome: 'Dashboard — Estoque (almoxarifado)' },
   { id: 'pedidos', nome: 'Gestão de Pedidos' },
   { id: 'gestao', nome: 'Dashboard de Gestão' },
 ] as const satisfies ReadonlyArray<{ id: TabType; nome: string; submodulos?: readonly Submodulo[] }>;

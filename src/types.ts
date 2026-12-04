@@ -14,6 +14,7 @@ export type TabType =
   | 'dashboard-entregas'
   | 'dashboard-mapa'
   | 'producao'
+  | 'dashboard-estoque'
   | 'pedidos'
   | 'gestao'
   | 'informativos'

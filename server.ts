@@ -9,6 +9,7 @@ import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
 import { getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
+import { lerPainelEstoque } from './estoque';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
 import { gerarPdfResumoVendas } from './pdfResumoVendas';
 import { gerarPdfRelatorioFinanceiro } from './pdfRelatorioFinanceiro';
@@ -946,6 +947,17 @@ Contexto da GFERRO:
 
   // Dashboard > Entregas: entregas lançadas no apontamento de produção, ligadas ao pedido do Nomus (vendedor, loja,
   // valor, recebimento na entrega e prazo). Responde na hora com o último estado guardado.
+  // Dashboard > Estoque: almoxarifado do app de Apontamento (só leitura; ver estoque.ts).
+  app.get('/api/dashboard/estoque', async (req, res) => {
+    try {
+      const dias = req.query.dias === '30' ? 30 : 7;
+      res.json(await lerPainelEstoque(dias, req.query.atualizar === '1'));
+    } catch (error: any) {
+      console.error('Erro ao ler o estoque do Apontamento:', error?.message ?? error);
+      res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível ler o almoxarifado do app de Apontamento.' });
+    }
+  });
+
   app.get('/api/dashboard/entregas', async (req, res) => {
     try {
       const { inicio, fim } = validarPeriodoEntregas(req.query.inicio, req.query.fim);

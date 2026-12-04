@@ -39,6 +39,7 @@ import { PedidosEmAbertoPcp } from './components/PedidosEmAbertoPcp';
 import { RelatorioEps } from './components/RelatorioEps';
 import { ComissoesFabrica } from './components/ComissoesFabrica';
 import { Producao } from './components/Producao';
+import { EstoqueDashboard } from './components/EstoqueDashboard';
 import { AIAssistantModal } from './components/AIAssistantModal';
 import { NovoComunicadoModal } from './components/NovoComunicadoModal';
 import { NovoChamadoModal } from './components/NovoChamadoModal';
@@ -313,6 +314,7 @@ export default function App() {
           {activeTab === 'pedidos-em-aberto-pcp' && <PedidosEmAbertoPcp />}
 
           {activeTab === 'producao' && <Producao />}
+          {activeTab === 'dashboard-estoque' && <EstoqueDashboard />}
 
           {activeTab === 'pedidos' && <GestaoPedidos />}
 
