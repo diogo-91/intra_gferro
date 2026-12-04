@@ -155,7 +155,7 @@ function Anel({ pct }: { pct: number }) {
   return (
     <svg viewBox="0 0 64 64" className="h-16 w-16 shrink-0 -rotate-90" aria-hidden="true">
       <circle cx="32" cy="32" r={r} fill="none" stroke="rgba(255,255,255,.14)" strokeWidth="9" />
-      <circle cx="32" cy="32" r={r} fill="none" stroke="#17d67c" strokeWidth="9" strokeDasharray={`${(pct / 100) * c} ${c}`} strokeLinecap="round" />
+      {pct > 0 && <circle cx="32" cy="32" r={r} fill="none" stroke="#17d67c" strokeWidth="9" strokeDasharray={`${(pct / 100) * c} ${c}`} strokeLinecap="round" />}
     </svg>
   );
 }
@@ -253,7 +253,7 @@ export const EstoqueDashboard: React.FC = () => {
             <div>
               <span className="text-[11px] font-bold uppercase tracking-widest text-[#8fb4ff]">Dashboard • Estoque</span>
               <h1 className="text-2xl font-black leading-tight sm:text-3xl">Dashboard de Estoque</h1>
-              <p className="text-sm text-[#cfd8ea]">Almoxarifado do Apontamento de Produção{dados ? ` · atualizado às ${new Date(dados.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+              <p className="text-sm text-[#cfd8ea]">Almoxarifado do app de Apontamento de Produção (não usa o estoque do Nomus){dados ? ` · atualizado às ${new Date(dados.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
             </div>
           </div>
           <button type="button" onClick={() => void carregar(true)} disabled={carregando} className="inline-flex items-center gap-2 self-start rounded-xl border border-white/10 bg-white/[0.08] px-4 py-2.5 text-sm font-semibold hover:bg-white/[0.14] disabled:opacity-50 lg:self-auto">
@@ -264,23 +264,23 @@ export const EstoqueDashboard: React.FC = () => {
         <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Kpi
             destaque
-            valor={String(categorias.length)}
-            rotulo={`Tipos de materiais · ${itens.length} itens cadastrados`}
+            valor={dados ? String(categorias.length) : '—'}
+            rotulo={dados ? `Tipos de materiais · ${itens.length} itens cadastrados` : 'Tipos de materiais'}
             icone={<svg viewBox="0 0 64 64" className="h-12 w-12"><polygon points="32,4 58,18 32,32 6,18" fill="#59a9ff" /><polygon points="6,18 32,32 32,62 6,46" fill="#1b74f0" /><polygon points="58,18 32,32 32,62 58,46" fill="#0d57cf" /></svg>}
           />
           <Kpi
-            valor={String(controlados.length - abaixo.length)}
+            valor={dados ? String(controlados.length - abaixo.length) : '—'}
             rotulo="Itens em estoque (acima do mínimo)"
             icone={<svg viewBox="0 0 60 60" className="h-11 w-11"><circle cx="30" cy="30" r="29" fill="#16d377" /><path d="M16 31l9.5 9.5L44 21" fill="none" stroke="#fff" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}
           />
           <Kpi
-            valor={String(abaixo.length)}
+            valor={dados ? String(abaixo.length) : '—'}
             rotulo={`${abaixo.length === 1 ? 'Item abaixo' : 'Itens abaixo'} do mínimo${zerados ? ` · ${zerados} zerado${zerados === 1 ? '' : 's'}` : ''}`}
             icone={<svg viewBox="0 0 64 60" className="h-11 w-11"><path d="M32 3C16 3 4 13 4 26c0 6 3 11 8 15l-2 14 14-8c3 1 6 1 8 1 16 0 28-10 28-23S48 3 32 3z" fill="#f59a14" /><rect x="29" y="14" width="6" height="19" rx="3" fill="#fff" /><circle cx="32" cy="41" r="3.4" fill="#fff" /></svg>}
           />
           <Kpi
             destaque
-            valor={`${nivel}%`}
+            valor={dados ? `${nivel}%` : '—'}
             rotulo="Nível médio de estoque"
             icone={<svg viewBox="0 0 60 60" className="h-11 w-11"><rect x="2" y="30" width="12" height="28" rx="2" fill="#18c3e8" /><rect x="20" y="18" width="12" height="40" rx="2" fill="#18c3e8" /><rect x="38" y="30" width="12" height="28" rx="2" fill="#18c3e8" /><path d="M8 22l14-12 10 8 22-14" fill="none" stroke="#22d98a" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}
             extra={<Anel pct={nivel} />}

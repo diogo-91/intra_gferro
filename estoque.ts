@@ -19,11 +19,11 @@ function baseUrl(): string {
 async function lerAlmox(caminho: string): Promise<any> {
   const senha = process.env.APONTAMENTO_ALMOX_SENHA?.trim();
   if (!senha) {
-    throw Object.assign(new Error('Falta configurar APONTAMENTO_ALMOX_SENHA no ambiente da intranet (a mesma senha do almoxarifado do app de Apontamento).'), { status: 503 });
+    throw Object.assign(new Error('O estoque vem do Almoxarifado do app de Apontamento de Produção, que pede a senha do almoxarifado. Para a intranet ler, cadastre no EasyPanel, no serviço da intranet, a variável APONTAMENTO_ALMOX_SENHA com a mesma senha do ALMOX_SENHA do app de Apontamento, e implante de novo.'), { status: 503 });
   }
   const resposta = await fetch(`${baseUrl()}${caminho}`, { headers: { 'X-Almox-Senha': senha, Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (resposta.status === 401) {
-    throw Object.assign(new Error('A senha do almoxarifado configurada na intranet (APONTAMENTO_ALMOX_SENHA) não confere com a do app de Apontamento.'), { status: 502 });
+    throw Object.assign(new Error('A senha do almoxarifado cadastrada na intranet (APONTAMENTO_ALMOX_SENHA) não confere com a do app de Apontamento de Produção (ALMOX_SENHA). Corrija no EasyPanel e implante de novo.'), { status: 502 });
   }
   if (!resposta.ok) throw Object.assign(new Error(`O app de Apontamento respondeu ${resposta.status} em ${caminho}.`), { status: 502 });
   return resposta.json();
