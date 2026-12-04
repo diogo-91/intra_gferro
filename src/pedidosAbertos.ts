@@ -2,6 +2,7 @@
 // que ainda há a receber. Sem dependências de servidor/navegador — usado pelos dois.
 
 import { DIAS_ALERTA_PRAZO, classificarPrazoPedido, dataBrParaIso, type ItemParaPrazo } from './pedidosLoja';
+import { andamentoParcialDoPedido, type AndamentoParcialDoPedido } from './data/andamentoParcialPedidos';
 
 export type SituacaoPedidoAberto = 'atrasado' | 'vence-em-breve' | 'no-prazo' | 'sem-prazo' | 'entregue-pcp' | 'cancelado-pcp';
 
@@ -33,6 +34,8 @@ export interface PedidoAbertoLinha {
   observacaoDirceu?: string;
   /** Alguma observação do pedido no Nomus cita "contrato". */
   contrato?: boolean;
+  /** Parte do pedido já produzida e entregue (lançamento manual): o resto continua em aberto. */
+  andamentoParcial?: AndamentoParcialDoPedido;
 }
 
 export interface RespostaPedidosAbertos {
@@ -145,6 +148,7 @@ export function montarLinhaPedidoAberto(entrada: EntradaPedidoAberto, hoje: Date
     saldoEmTitulos: arredondar(fin?.saldoEmTitulos ?? 0),
     vencidoReceber: arredondar(fin?.vencidoReceber ?? 0),
     proximoVencimento: fin?.proximoVencimento ?? null,
+    ...(andamentoParcialDoPedido(entrada.codigo) ? { andamentoParcial: andamentoParcialDoPedido(entrada.codigo) } : {}),
   };
 }
 

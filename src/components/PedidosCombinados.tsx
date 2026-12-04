@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Handshake, Loader2, Search } from 'lucide-react';
 import { formatDataIsoParaBr } from '../utils/format';
+import type { AndamentoParcialDoPedido } from '../data/andamentoParcialPedidos';
+import { ChipAndamentoParcial } from './ChipAndamentoParcial';
 
 // Pedidos combinados: os pedidos liberados no Nomus cuja observação cita o Dirceu (a equipe marca assim os pedidos
 // liberados por ele). A lista é montada sozinha pelo servidor; aqui se busca e se filtra.
@@ -21,6 +23,7 @@ interface PedidoCombinado {
   diasAtraso: number;
   diasParaPrazo: number | null;
   observacao: string;
+  andamentoParcial?: AndamentoParcialDoPedido;
 }
 
 interface Resposta {
@@ -173,7 +176,7 @@ export const PedidosCombinados: React.FC = () => {
                   const b = badge(p);
                   return (
                     <tr key={p.id} className="hover:bg-yellow-50/50">
-                      <td className={celula}><b className="text-neutral-900">{p.codigo}</b><span className="block text-[11px] text-neutral-400">emitido em {formatDataIsoParaBr(p.dataEmissao)}</span></td>
+                      <td className={celula}><b className="text-neutral-900">{p.codigo}</b><span className="block text-[11px] text-neutral-400">emitido em {formatDataIsoParaBr(p.dataEmissao)}</span><ChipAndamentoParcial andamento={p.andamentoParcial} /></td>
                       <td className={`${celula} max-w-[200px]`}>{p.cliente}</td>
                       <td className={celula}>{p.vendedor}<span className="block text-[11px] text-neutral-400">{p.loja}</span></td>
                       <td className={`${celula} text-right tabular-nums`}>{brl(p.valorTotal)}</td>

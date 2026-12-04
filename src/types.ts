@@ -62,6 +62,8 @@ export interface PedidoGestao {
   atualizadoEm?: string;
   atualizadoPor?: string;
   historico: HistoricoPedidoGestao[];
+  /** Parte do pedido já produzida e entregue (lançamento manual): o resto continua em aberto. */
+  andamentoParcial?: import('./data/andamentoParcialPedidos').AndamentoParcialDoPedido;
 }
 
 export interface PainelPedidosGestao {

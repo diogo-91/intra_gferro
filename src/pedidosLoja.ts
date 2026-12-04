@@ -5,6 +5,8 @@
 export type SituacaoPrazo = 'atrasado' | 'vence-em-breve' | 'no-prazo' | 'concluido' | 'cancelado' | 'sem-prazo';
 
 // Um pedido "vence em breve" quando faltam até esta quantidade de dias para a entrega.
+import { andamentoParcialDoPedido, type AndamentoParcialDoPedido } from './data/andamentoParcialPedidos';
+
 export const DIAS_ALERTA_PRAZO = 3;
 
 export interface PedidoLojaLinha {
@@ -20,6 +22,7 @@ export interface PedidoLojaLinha {
   diasParaPrazo: number | null; // negativo = dias de atraso
   prazoGferro?: string | null; // aaaa-mm-dd — prazo de entrega combinado no PCP (preenchido pelo servidor)
   prazoGferroPendente?: boolean; // true enquanto o PCP ainda não respondeu para este pedido
+  andamentoParcial?: AndamentoParcialDoPedido; // parte já produzida e entregue (lançamento manual); o resto segue em aberto
 }
 
 export interface RespostaPedidosLoja {
@@ -123,6 +126,7 @@ export function montarLinhasPedidosLoja(
       ...(loja !== undefined ? { loja } : {}),
       valorTotal: lerValorBr(pedido.valorTotal),
       ...classificarPrazoPedido(pedido.itensPedido ?? [], hoje),
+      ...(andamentoParcialDoPedido(pedido.codigoPedido ?? '') ? { andamentoParcial: andamentoParcialDoPedido(pedido.codigoPedido ?? '') } : {}),
     }))
     .sort((a, b) =>
       PESO_SITUACAO[a.situacao] - PESO_SITUACAO[b.situacao]

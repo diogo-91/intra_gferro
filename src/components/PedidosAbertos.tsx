@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Loader2, PackageSearch, RefreshCw, Search } from 'lucide-react';
 import { DIAS_ALERTA_PRAZO } from '../pedidosLoja';
 import type { PedidoAbertoLinha, RespostaPedidosAbertos, SituacaoPedidoAberto } from '../pedidosAbertos';
+import { ChipAndamentoParcial } from './ChipAndamentoParcial';
 import { formatCurrency, formatDataIsoParaBr, formatInteiro } from '../utils/format';
 
 type Campo = 'urgencia' | 'codigo' | 'cliente' | 'vendedor' | 'loja' | 'emissao' | 'prazo' | 'valor' | 'aReceber';
@@ -365,6 +366,7 @@ const PedidosAbertosConteudo: React.FC = () => {
                         <td className={`px-3 py-3 whitespace-nowrap border-l-4 ${estilo.borda}`}>
                           <div className="font-bold text-neutral-900">{pedido.codigo}</div>
                           <div className="text-[11px] text-neutral-500">{pedido.dataEmissao ? `emitido em ${formatDataIsoParaBr(pedido.dataEmissao)}` : (pedido.statusPcp || pedido.etapa)}</div>
+                          <ChipAndamentoParcial andamento={pedido.andamentoParcial} />
                         </td>
                         <td className="px-3 py-3 text-neutral-800 max-w-[170px]"><span className="line-clamp-2" title={pedido.cliente}>{pedido.cliente}</span></td>
                         <td className="px-3 py-3 text-neutral-700 max-w-[150px]">

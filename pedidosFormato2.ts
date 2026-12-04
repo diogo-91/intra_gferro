@@ -9,6 +9,7 @@ import path from 'path';
 import { montarRespostaPedidosAbertos } from './pedidosAbertos';
 import { atualizarItensDosPedidos, descricaoDoProdutoGuardada, ID_UNIDADE_METRO_QUADRADO, itensDosPedidosGuardados, numeroDoCodigoPedido } from './nomus';
 import { classificarFormato2, classificarTelha, dividirValorDoPedido, entraNoFormato2, type ClassificacaoFormato2 } from './src/pedidosFormato2';
+import { andamentoParcialDoPedido, type AndamentoParcialDoPedido } from './src/data/andamentoParcialPedidos';
 const ATUALIZAR_A_CADA_MS = 2 * 60_000;
 
 export interface PedidoFormato2 extends ClassificacaoFormato2 {
@@ -31,6 +32,8 @@ export interface PedidoFormato2 extends ClassificacaoFormato2 {
   lucroTransferido: LucroTransferido | null;
   /** Metragem (m²) de cada tipo de telha do pedido; null enquanto os itens do pedido ainda não foram lidos no Nomus. */
   telhas: TelhaDoPedido[] | null;
+  /** Parte do pedido já produzida e entregue (lançamento manual): as telhas acima já descontam o que foi entregue. */
+  andamentoParcial?: AndamentoParcialDoPedido;
 }
 
 export interface TelhaDoPedido { tipo: string; metros: number }
@@ -130,6 +133,7 @@ export async function montarRespostaPedidosFormato2(): Promise<RespostaPedidosFo
         ...dividirValorDoPedido(p.recebido ?? 0),
         lucroTransferido: confirmadas[chaveDoPedido(p.codigo)] ?? null,
         telhas: null,
+        ...(p.andamentoParcial ? { andamentoParcial: p.andamentoParcial } : {}),
       }];
     })
     // Atrasados primeiro (os mais atrasados no topo); depois pelo prazo mais próximo; sem prazo no fim.
@@ -148,7 +152,9 @@ export async function montarRespostaPedidosFormato2(): Promise<RespostaPedidosFo
       const descricao = descricaoDoProdutoGuardada(item.idProduto);
       if (descricao === undefined) { completo = false; continue; } // produto ainda sendo lido
       const tipo = descricao === null ? null : classificarTelha(descricao);
-      if (tipo && item.idUnidadeMedida === ID_UNIDADE_METRO_QUADRADO) somas.set(tipo, (somas.get(tipo) ?? 0) + item.quantidade);
+      // Pedido parcialmente entregue: o item que é o pedido inteiro conta só o saldo.
+      const quantidade = pedido.andamentoParcial && item.quantidade === pedido.andamentoParcial.total ? pedido.andamentoParcial.saldo : item.quantidade;
+      if (tipo && item.idUnidadeMedida === ID_UNIDADE_METRO_QUADRADO) somas.set(tipo, (somas.get(tipo) ?? 0) + quantidade);
     }
     if (!completo) telhasPendentes = true;
     pedido.telhas = completo ? [...somas].map(([tipo, metros]) => ({ tipo, metros: Math.round(metros * 100) / 100 })).sort((a, b) => b.metros - a.metros) : null;

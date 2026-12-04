@@ -4,6 +4,7 @@
 
 import { montarRespostaPedidosAbertos } from './pedidosAbertos';
 import type { SituacaoPedidoAberto } from './src/pedidosAbertos';
+import type { AndamentoParcialDoPedido } from './src/data/andamentoParcialPedidos';
 
 export interface PedidoCombinado {
   id: number;
@@ -21,6 +22,7 @@ export interface PedidoCombinado {
   diasParaPrazo: number | null;
   /** O que está escrito na observação do pedido (cita o Dirceu). */
   observacao: string;
+  andamentoParcial?: AndamentoParcialDoPedido;
 }
 
 export interface RespostaPedidosCombinados {
@@ -42,6 +44,7 @@ export async function montarRespostaPedidosCombinados(): Promise<RespostaPedidos
     .map((p): PedidoCombinado => ({
       id: p.id, codigo: p.codigo, cliente: p.cliente, vendedor: p.vendedor, loja: p.loja, dataEmissao: p.dataEmissao, valorTotal: p.valorTotal,
       prazo: p.prazo, fontePrazo: p.fontePrazo, situacao: p.situacao, diasAtraso: p.diasAtraso, diasParaPrazo: p.diasParaPrazo, observacao: p.observacaoDirceu ?? '',
+      ...(p.andamentoParcial ? { andamentoParcial: p.andamentoParcial } : {}),
     }))
     // Prazo mais próximo primeiro (os atrasados no topo); sem prazo no fim.
     .sort((a, b) => (a.prazo === null ? 1 : b.prazo === null ? -1 : a.prazo.localeCompare(b.prazo)) || numero(b.codigo) - numero(a.codigo));

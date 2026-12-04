@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, ListChecks, Loader2, Search } from 'lucide-react';
 import { formatDataIsoParaBr, formatMetrosQuadrados } from '../utils/format';
+import type { AndamentoParcialDoPedido } from '../data/andamentoParcialPedidos';
+import { ChipAndamentoParcial } from './ChipAndamentoParcial';
 import { DATA_DE_CORTE_FORMATO2, dividirCustoProducao, PERCENTUAL_CUSTO_PRODUCAO, PERCENTUAL_LUCRO, REGRAS_FORMATO2, type RegraFormato2, type StatusFormato2 } from '../pedidosFormato2';
 
 // Pedidos Formato 2: todos os pedidos liberados no Nomus, cada um com o prazo de entrega da regra da GFERRO
@@ -23,6 +25,7 @@ interface PedidoFormato2 {
   lucroTransferido: { valor: number; por: string; em: string } | null;
   /** Metragem (m²) de cada tipo de telha do pedido; null enquanto os itens ainda não foram lidos. */
   telhas: Array<{ tipo: string; metros: number }> | null;
+  andamentoParcial?: AndamentoParcialDoPedido;
   regra: RegraFormato2;
   regraRotulo: string;
   percentualPago: number | null;
@@ -309,6 +312,7 @@ export const PedidosFormato2: React.FC = () => {
                         <b className="text-neutral-900">{p.codigo}</b>
                         {p.contrato && <span className="ml-1.5 rounded bg-yellow-200 px-1.5 py-px align-middle text-[9.5px] font-extrabold text-neutral-900">CONTRATO</span>}
                         <span className="block text-[11px] text-neutral-400">emitido em {formatDataIsoParaBr(p.dataEmissao)}</span>
+                        <ChipAndamentoParcial andamento={p.andamentoParcial} />
                       </td>
                       <td className={celula}>{p.cliente}</td>
                       <td className={celula}>{p.vendedor}<span className="block text-[11px] text-neutral-400">{p.loja}</span></td>
@@ -354,7 +358,7 @@ export const PedidosFormato2: React.FC = () => {
                           <div className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4 xl:grid-cols-8">
                             {dividirCustoProducao(p.custoProducao).map((m) => <span key={m.nome} className="flex items-baseline justify-between gap-2 tabular-nums"><span className="text-neutral-500">{m.nome} <small className="text-neutral-400">{pctMaterial(m.pct)}</small></span><b className="text-neutral-900">{brl(m.valor)}</b></span>)}
                           </div>
-                          <span className="mb-1 mt-2 block text-[10.5px] font-extrabold uppercase tracking-wide text-neutral-500">Metragem de telha do pedido</span>
+                          <span className="mb-1 mt-2 block text-[10.5px] font-extrabold uppercase tracking-wide text-neutral-500">{p.andamentoParcial ? 'Metragem de telha a entregar (saldo do pedido)' : 'Metragem de telha do pedido'}</span>
                           {p.telhas === null ? <span className="text-slate-400">lendo os itens no Nomus…</span> : p.telhas.length === 0 ? <span className="text-slate-400">nenhuma telha em m² neste pedido</span> : (
                             <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2 xl:grid-cols-4">
                               {p.telhas.map((t) => <span key={t.tipo} className="flex items-baseline justify-between gap-2 tabular-nums"><span className="text-neutral-500">{t.tipo}</span><b className="whitespace-nowrap text-neutral-900">{formatMetrosQuadrados(t.metros)}</b></span>)}

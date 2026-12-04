@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { PainelPedidosGestao, PedidoGestao, StatusAtendimentoPedido, StatusPedidoGestao } from '../types';
+import { ChipAndamentoParcial } from './ChipAndamentoParcial';
 
 const STATUS: StatusPedidoGestao[] = ['AGUARDANDO', 'PEDIDO LIBERADO', 'EM PRODUÇÃO', 'EXPEDIÇÃO', 'ROTA DE ENTREGA', 'ENCERRADO', 'CANCELADO'];
 const ATENDIMENTOS: StatusAtendimentoPedido[] = ['Aguardando programação', 'Aguardando compras', 'Aguardando produção', 'Em análise', 'Aguardando retorno', 'Pronto para entrega', 'Concluído'];
@@ -123,6 +124,7 @@ const EditorPedido: React.FC<EditorProps> = ({ pedido, onClose, onSave }) => {
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase text-neutral-500">Gestão de pedidos</p>
             <h2 className="mt-1 text-xl font-black text-neutral-950">{pedido.codigoPedido}</h2>
+            <ChipAndamentoParcial andamento={pedido.andamentoParcial} />
             <p className="truncate text-xs text-neutral-500">{pedido.cliente} · {formatarMoeda(pedido.valorTotal)}</p>
           </div>
           <button type="button" onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100" title="Fechar">
@@ -352,7 +354,7 @@ export const GestaoPedidos: React.FC = () => {
                   {exibidos.map((pedido) => {
                     const prazo = rotuloPrazo(pedido);
                     return <tr key={pedido.id} className="group hover:bg-neutral-50/80">
-                      <td className="px-4 py-3"><button type="button" onClick={() => setSelecionado(pedido)} className="block w-full text-left"><span className="block truncate text-xs font-black text-neutral-900">{pedido.cliente}</span><span className="mt-0.5 block truncate text-[10px] font-semibold text-neutral-500">{pedido.codigoPedido} · {pedido.vendedor} · {formatarMoeda(pedido.valorTotal)}</span></button></td>
+                      <td className="px-4 py-3"><button type="button" onClick={() => setSelecionado(pedido)} className="block w-full text-left"><span className="block truncate text-xs font-black text-neutral-900">{pedido.cliente}</span><span className="mt-0.5 block truncate text-[10px] font-semibold text-neutral-500">{pedido.codigoPedido} · {pedido.vendedor} · {formatarMoeda(pedido.valorTotal)}</span><ChipAndamentoParcial andamento={pedido.andamentoParcial} /></button></td>
                       <td className="px-3 py-3"><span className="block truncate text-xs font-medium text-neutral-700">{pedido.telefone || 'Não informado'}</span><span className="block truncate text-[10px] text-neutral-400">{pedido.cidade || `Cliente #${pedido.idPessoaCliente || '-'}`}</span></td>
                       <td className="px-3 py-3"><select value={pedido.status} onChange={(e) => void salvarRapido(pedido, { status: e.target.value as StatusPedidoGestao })} className={`h-8 w-full rounded-md border px-2 text-[10px] font-bold outline-none ${COR_STATUS[pedido.status]}`}>{STATUS.map((item) => <option key={item}>{item}</option>)}</select></td>
                       <td className="px-3 py-3"><select value={pedido.atendimento} onChange={(e) => void salvarRapido(pedido, { atendimento: e.target.value as StatusAtendimentoPedido })} className={`h-8 w-full rounded-md border px-2 text-[10px] font-bold outline-none ${COR_ATENDIMENTO[pedido.atendimento]}`}>{ATENDIMENTOS.map((item) => <option key={item}>{item}</option>)}</select></td>
@@ -369,7 +371,7 @@ export const GestaoPedidos: React.FC = () => {
               {exibidos.map((pedido) => {
                 const prazo = rotuloPrazo(pedido);
                 return <button key={pedido.id} type="button" onClick={() => setSelecionado(pedido)} className="w-full space-y-3 p-4 text-left hover:bg-neutral-50">
-                  <div className="flex items-start justify-between gap-3"><div className="min-w-0"><span className="block truncate text-sm font-black text-neutral-900">{pedido.cliente}</span><span className="text-[10px] font-semibold text-neutral-500">{pedido.codigoPedido} · {formatarMoeda(pedido.valorTotal)}</span></div><span className={`shrink-0 rounded-md border px-2 py-1 text-[9px] font-black ${COR_STATUS[pedido.status]}`}>{pedido.status}</span></div>
+                  <div className="flex items-start justify-between gap-3"><div className="min-w-0"><span className="block truncate text-sm font-black text-neutral-900">{pedido.cliente}</span><span className="text-[10px] font-semibold text-neutral-500">{pedido.codigoPedido} · {formatarMoeda(pedido.valorTotal)}</span><div><ChipAndamentoParcial andamento={pedido.andamentoParcial} /></div></div><span className={`shrink-0 rounded-md border px-2 py-1 text-[9px] font-black ${COR_STATUS[pedido.status]}`}>{pedido.status}</span></div>
                   <div className="grid grid-cols-2 gap-3 text-[11px]"><div><span className="block text-neutral-400">Prazo</span><span className={`font-bold ${prazo.classe}`}>{prazo.texto}</span></div><div><span className="block text-neutral-400">Atendimento</span><span className="font-semibold text-neutral-700">{pedido.atendimento}</span></div></div>
                 </button>;
               })}

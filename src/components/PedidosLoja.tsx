@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Loader2, PackageSearch, RefreshCw, Search } from 'lucide-react';
 import { DIAS_ALERTA_PRAZO, type PedidoLojaLinha, type RespostaPedidosLoja, type SituacaoPrazo } from '../pedidosLoja';
 import { formatDataIsoParaBr } from '../utils/format';
+import { ChipAndamentoParcial } from './ChipAndamentoParcial';
 
 interface PedidosLojaProps {
   /** Id da loja; null lista os pedidos de todas as lojas, com a coluna Loja. */
@@ -326,7 +327,7 @@ const PedidosLojaConteudo: React.FC<PedidosLojaProps> = ({ lojaId, lojaNome, rot
                 const estilo = ESTILO[pedido.situacao];
                 return (
                   <tr key={pedido.id} className="hover:bg-neutral-50/60">
-                    <td className={`px-5 py-3.5 whitespace-nowrap font-bold text-neutral-900 border-l-4 ${estilo.borda}`}>{pedido.codigo}</td>
+                    <td className={`px-5 py-3.5 whitespace-nowrap font-bold text-neutral-900 border-l-4 ${estilo.borda}`}>{pedido.codigo}<div><ChipAndamentoParcial andamento={pedido.andamentoParcial} /></div></td>
                     {lojaId === null && <td className="px-5 py-3.5 text-neutral-700 whitespace-nowrap">{pedido.loja ?? '—'}</td>}
                     <td className="px-5 py-3.5 text-neutral-700">{pedido.vendedor}</td>
                     <td className="px-5 py-3.5 whitespace-nowrap tabular-nums text-neutral-700">{pedido.dataEmissao ? formatDataIsoParaBr(pedido.dataEmissao) : '—'}</td>

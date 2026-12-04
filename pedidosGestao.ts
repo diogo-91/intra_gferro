@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'fs/promises';
 import path from 'path';
 import { buscarPedidosLiberadosParaGestao, type FontePedidoGestao } from './nomus';
+import { andamentoParcialDoPedido, type AndamentoParcialDoPedido } from './src/data/andamentoParcialPedidos';
 
 export const STATUS_PEDIDO = ['AGUARDANDO', 'PEDIDO LIBERADO', 'EM PRODUÇÃO', 'EXPEDIÇÃO', 'ROTA DE ENTREGA', 'ENCERRADO', 'CANCELADO'] as const;
 export const STATUS_ATENDIMENTO = ['Aguardando programação', 'Aguardando compras', 'Aguardando produção', 'Em análise', 'Aguardando retorno', 'Pronto para entrega', 'Concluído'] as const;
@@ -38,6 +39,8 @@ export interface PedidoGestao extends FontePedidoGestao {
   atualizadoEm?: string;
   atualizadoPor?: string;
   historico: HistoricoPedidoGestao[];
+  /** Parte do pedido já produzida e entregue (lançamento manual): o resto continua em aberto. */
+  andamentoParcial?: AndamentoParcialDoPedido;
 }
 
 export interface PainelPedidosGestao {
@@ -173,6 +176,7 @@ function mesclarPedido(fonte: FontePedidoGestao, edicao?: EdicaoPedidoGestao): P
     atualizadoEm: edicao?.atualizadoEm,
     atualizadoPor: edicao?.atualizadoPor,
     historico: edicao?.historico || [],
+    ...(andamentoParcialDoPedido(fonte.codigoPedido) ? { andamentoParcial: andamentoParcialDoPedido(fonte.codigoPedido) } : {}),
   };
 }
 
