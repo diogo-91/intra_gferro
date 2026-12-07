@@ -149,7 +149,17 @@ export interface PedidoDisponivel {
   onde: { inicio: string; nome: string; gravada: boolean } | null;
 }
 
+/** Semana para onde um pedido pode ser transferido (do mês atual até 2 meses à frente). */
+export interface DestinoTransferencia {
+  inicio: string;
+  nome: string;
+  periodo: string;
+  gravada: boolean;
+  dias: string[];
+}
+
 export interface ProgramacaoDoMes {
+  destinos: DestinoTransferencia[];
   regras: RegrasProgramacao & { alteradoEm: string | null; alteradoPor: string };
   regrasPadrao: RegrasProgramacao;
   disponiveis: PedidoDisponivel[];

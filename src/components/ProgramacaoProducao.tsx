@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CalendarRange, Factory, Loader2, Package, Pencil, Printer, RefreshCw, Save, SlidersHorizontal, Trash2, Truck, Undo2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarRange, Factory, Loader2, Package, Plus, Printer, RefreshCw, Save, SlidersHorizontal, Trash2, Truck, Undo2, X } from 'lucide-react';
 import {
   SETORES,
   type CargaDoDia,
+  type DestinoTransferencia,
   type DiaProgramado,
   type GrupoProgramacao,
   type MateriaisProgramacao,
+  type PedidoDisponivel,
   type ProgramacaoDoMes,
   type RegrasProgramacao,
   type SemanaProgramada,
@@ -139,12 +141,15 @@ const Grupos: React.FC<{ semana: SemanaProgramada }> = ({ semana }) => {
 const avaliarTransportadora = (c: CargaDoDia) => c.km > 600 && c.kg < 2000;
 
 interface Edicao {
+  semanaInicio: string;
   datas: string[];
+  destinos: DestinoTransferencia[];
   ocupado: boolean;
   subir: (indice: number, passo: number) => void;
-  mover: (numero: number, para: string) => void;
+  transferir: (numero: number, codigo: string, paraInicio: string, paraDia: string) => void;
   dividir: (numero: number, para: string) => void;
-  tirar: (numero: number) => void;
+  excluir: (numero: number, codigo: string) => void;
+  painelAdicionar: React.ReactNode;
 }
 
 const rotuloCurto = (iso: string) => `${nomeDoDia(iso).slice(0, 3).toLowerCase()} ${diaCurto(iso)}`;
@@ -154,6 +159,7 @@ const BotaoIcone: React.FC<{ rotulo: string; desativado?: boolean; onClick: () =
 );
 
 const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao }> = ({ dia, margem, edicao }) => {
+  const [adicionando, setAdicionando] = useState(false);
   const totalKm = dia.cargas.reduce((t, c) => t + c.km, 0);
   const totalDiesel = dia.cargas.reduce((t, c) => t + c.diesel, 0);
   return (
@@ -178,58 +184,85 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao }> = (
       </Cartao>
 
       <Cartao className="overflow-hidden p-0">
-        <div className="flex items-center gap-2 px-5 pt-4">
+        <div className="flex flex-wrap items-center gap-2 px-5 pt-4">
           <Factory className="h-4 w-4 text-[#0b5fd6]" aria-hidden="true" />
-          <h4 className="text-sm font-bold">O que será produzido <span className="font-medium text-[#566179]">{edicao ? '(use as setas para mudar a ordem; cada mudança já é gravada)' : '(na ordem de produção)'}</span></h4>
+          <h4 className="text-sm font-bold">O que será produzido <span className="font-medium text-[#566179]">(na ordem de produção)</span></h4>
+          {edicao && (
+            <button type="button" onClick={() => setAdicionando((v) => !v)} aria-expanded={adicionando} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[#0b5fd6] px-2 py-1.5 text-xs font-bold text-white hover:bg-[#0a4fb8] print:hidden">
+              {adicionando ? <X className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />} {adicionando ? 'Fechar' : 'Adicionar pedido'}
+            </button>
+          )}
         </div>
+        {adicionando && edicao?.painelAdicionar}
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left text-xs">
+          <table className="w-full min-w-[860px] text-left text-xs">
             <thead className="bg-[#f6f8fc] text-[11px] uppercase tracking-wide text-[#566179]">
               <tr>
-                <th className="px-3 py-2">#</th><th className="px-3 py-2">Pedido</th><th className="px-3 py-2">Cliente</th><th className="px-3 py-2">Destino</th>
-                <th className="px-3 py-2 text-right">Rota</th><th className="px-3 py-2">Perfil</th><th className="px-3 py-2">Cor</th><th className="px-3 py-2">Prazo</th>
-                <th className="px-3 py-2 text-right">Telha (m²)</th><th className="px-3 py-2 text-right">Bobina (kg)</th><th className="px-3 py-2 text-right">A receber</th>
-                {edicao && <th className="px-3 py-2 print:hidden">Editar</th>}
+                <th className="px-2 py-2">#</th><th className="px-2 py-2">Pedido</th><th className="px-2 py-2">Cliente</th><th className="px-2 py-2">Destino</th>
+                <th className="px-2 py-2 text-right">Rota</th><th className="px-2 py-2">Perfil</th><th className="px-2 py-2">Cor</th><th className="px-2 py-2">Prazo</th>
+                <th className="px-2 py-2 text-right">Telha (m²)</th><th className="px-2 py-2 text-right">Bobina (kg)</th><th className="px-2 py-2 text-right">A receber</th>
+                {edicao && <th className="sticky right-0 bg-[#f6f8fc] px-2 py-2 print:hidden">Editar</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf0f6]">
               {dia.pedidos.map((p, i) => (
                 <tr key={p.codigo} className={p.novo ? 'bg-[#eaf3ff]' : ''}>
-                  <td className="px-3 py-1.5 tabular-nums text-[#8a93a8]">{i + 1}</td>
-                  <td className="whitespace-nowrap px-3 py-1.5 font-bold">
+                  <td className="px-2 py-1 tabular-nums text-[#8a93a8]">
+                    <div className="flex items-center gap-1">
+                      <span className="w-4">{i + 1}</span>
+                      {edicao && (
+                        <span className="flex flex-col print:hidden">
+                          <button type="button" title="Subir na ordem" aria-label={`Subir ${p.codigo}`} disabled={edicao.ocupado || i === 0} onClick={() => edicao.subir(i, -1)} className="rounded hover:bg-[#dbe7fb] hover:text-[#0b5fd6] disabled:invisible"><ArrowUp className="h-3 w-3" /></button>
+                          <button type="button" title="Descer na ordem" aria-label={`Descer ${p.codigo}`} disabled={edicao.ocupado || i === dia.pedidos.length - 1} onClick={() => edicao.subir(i, 1)} className="rounded hover:bg-[#dbe7fb] hover:text-[#0b5fd6] disabled:invisible"><ArrowDown className="h-3 w-3" /></button>
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 font-bold">
                     {p.codigo}
                     {p.parte && <span className="ml-1 rounded bg-[#f59a14] px-1 py-px text-[9px] font-bold text-white" title={`Pedido maior que a capacidade de um dia, dividido em ${p.parte.de} dias; cada parte carrega no dia útil seguinte`}>PARTE {p.parte.numero}/{p.parte.de}</span>}
                     {p.novo && <span className="ml-1 rounded bg-[#0b5fd6] px-1 py-px text-[9px] font-bold text-white">NOVO</span>}
                     {p.foraDaCarteira && <span className="ml-1 rounded bg-[#d4162f] px-1 py-px text-[9px] font-bold text-white" title="Entregue, cancelado ou baixado depois que a semana foi gravada">SAIU DA CARTEIRA</span>}
                     {!p.temRecebivel && <span className="ml-1 rounded bg-neutral-200 px-1 py-px text-[9px] font-bold text-neutral-600" title="Sem valor a receber na entrega">QUITADO</span>}
                   </td>
-                  <td className="max-w-[220px] truncate px-3 py-1.5" title={p.cliente}>{p.cliente}</td>
-                  <td className="px-3 py-1.5">{p.cidade || <span className="text-[#d4162f]">cidade não informada</span>}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{p.rotaNumero ?? '—'}</td>
-                  <td className="px-3 py-1.5">{p.perfil}</td>
-                  <td className="px-3 py-1.5">{p.cor}</td>
-                  <td className="whitespace-nowrap px-3 py-1.5">{dataBr(p.prazo)}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{num(p.m2)}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{num(p.bobinaKg)}</td>
-                  <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums">
+                  <td className="max-w-[170px] truncate px-2 py-1.5" title={p.cliente}>{p.cliente}</td>
+                  <td className="px-2 py-1.5">{p.cidade || <span className="text-[#d4162f]">cidade não informada</span>}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{p.rotaNumero ?? '—'}</td>
+                  <td className="px-2 py-1.5">{p.perfil}</td>
+                  <td className="px-2 py-1.5">{p.cor}</td>
+                  <td className="whitespace-nowrap px-2 py-1.5">{dataBr(p.prazo)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{num(p.m2)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{num(p.bobinaKg)}</td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">
                     {p.parte && p.aReceberNoDia === 0 && p.aReceber > 0
                       ? <span className="text-[#8a93a8]" title={`${moeda(p.aReceber)} entram na última parte`}>na última parte</span>
                       : p.aReceberNoDia > 0 ? moeda(p.aReceberNoDia) : <span className="text-[#8a93a8]">—</span>}
                   </td>
                   {edicao && (
-                    <td className="whitespace-nowrap px-3 py-1 print:hidden">
+                    <td className={`sticky right-0 whitespace-nowrap px-2 py-1 shadow-[-6px_0_6px_-6px_rgba(11,31,74,0.18)] print:hidden ${p.novo ? 'bg-[#eaf3ff]' : 'bg-white'}`}>
                       <div className="flex items-center gap-1">
-                        <BotaoIcone rotulo={`Subir ${p.codigo}`} desativado={edicao.ocupado || i === 0} onClick={() => edicao.subir(i, -1)}><ArrowUp className="h-3 w-3" /></BotaoIcone>
-                        <BotaoIcone rotulo={`Descer ${p.codigo}`} desativado={edicao.ocupado || i === dia.pedidos.length - 1} onClick={() => edicao.subir(i, 1)}><ArrowDown className="h-3 w-3" /></BotaoIcone>
-                        <select value="" disabled={edicao.ocupado} onChange={(e) => e.target.value && edicao.mover(p.numero, e.target.value)} className="w-[78px] rounded border border-neutral-200 bg-white px-1 py-1 text-[11px]" aria-label={`Mover ${p.codigo} para outro dia`}>
+                        <select
+                          value=""
+                          disabled={edicao.ocupado}
+                          onChange={(e) => {
+                            const [alvo, data] = e.target.value.split('|');
+                            if (alvo === 'dividir') edicao.dividir(p.numero, data);
+                            else if (alvo) edicao.transferir(p.numero, p.codigo, alvo, data);
+                          }}
+                          className="w-[84px] rounded border border-neutral-200 bg-white px-1 py-1 text-[11px] font-semibold"
+                          aria-label={`Transferir ${p.codigo}`}
+                        >
                           <option value="">Mover…</option>
-                          {edicao.datas.filter((d) => d !== dia.dia).map((d) => <option key={d} value={d}>{rotuloCurto(d)}</option>)}
+                          {edicao.destinos.map((s) => (
+                            <optgroup key={s.inicio} label={`${s.nome} (${s.periodo})${s.inicio === edicao.semanaInicio ? ' · esta semana' : ''}`}>
+                              {s.dias.filter((d) => d !== dia.dia).map((d) => <option key={d} value={`${s.inicio}|${d}`}>{rotuloCurto(d)}</option>)}
+                            </optgroup>
+                          ))}
+                          <optgroup label="Dividir em partes iguais">
+                            {edicao.datas.filter((d) => d !== dia.dia).map((d) => <option key={d} value={`dividir|${d}`}>também em {rotuloCurto(d)}</option>)}
+                          </optgroup>
                         </select>
-                        <select value="" disabled={edicao.ocupado} onChange={(e) => e.target.value && edicao.dividir(p.numero, e.target.value)} className="w-[78px] rounded border border-neutral-200 bg-white px-1 py-1 text-[11px]" aria-label={`Dividir ${p.codigo} com outro dia`}>
-                          <option value="">Dividir…</option>
-                          {edicao.datas.filter((d) => d !== dia.dia).map((d) => <option key={d} value={d}>também {rotuloCurto(d)}</option>)}
-                        </select>
-                        <BotaoIcone rotulo={`Tirar ${p.codigo} deste dia`} desativado={edicao.ocupado} onClick={() => edicao.tirar(p.numero)}><Trash2 className="h-3 w-3 text-[#d4162f]" /></BotaoIcone>
+                        <BotaoIcone rotulo={`Excluir ${p.codigo} deste dia`} desativado={edicao.ocupado} onClick={() => edicao.excluir(p.numero, p.codigo)}><Trash2 className="h-3 w-3 text-[#d4162f]" /></BotaoIcone>
                       </div>
                     </td>
                   )}
@@ -301,9 +334,8 @@ export const ProgramacaoProducao: React.FC = () => {
   const [carregando, setCarregando] = useState(false);
   const [semanaSel, setSemanaSel] = useState(0);
   const [diaSel, setDiaSel] = useState(0);
-  const [editando, setEditando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
-  const [erroEdicao, setErroEdicao] = useState('');
+  const [recado, setRecado] = useState<{ erro: boolean; texto: string } | null>(null);
   const [verRegras, setVerRegras] = useState(false);
 
   /** `manter`: recarrega sem voltar para a primeira semana/dia (depois de uma edição). */
@@ -318,12 +350,13 @@ export const ProgramacaoProducao: React.FC = () => {
       if (!manter) {
         setSemanaSel(0);
         setDiaSel(0);
-        setEditando(false);
-        setErroEdicao('');
+        setRecado(null);
       }
+      return corpo as ProgramacaoDoMes;
     } catch (e: any) {
       setDados(null);
       setErro(e?.message || 'Não foi possível calcular a programação.');
+      return null;
     } finally {
       setCarregando(false);
     }
@@ -352,10 +385,10 @@ export const ProgramacaoProducao: React.FC = () => {
     return { viagens: cargas.length, km: cargas.reduce((t, c) => t + c.km, 0), diesel: cargas.reduce((t, c) => t + c.diesel, 0), avaliar: cargas.filter(avaliarTransportadora).length };
   }, [semana]);
 
-  /** Manda a edição para o servidor e recalcula a tela. Devolve a mensagem de erro, ou '' se deu certo. */
-  const enviar = async (caminho: string, method: 'PUT' | 'DELETE', corpo?: unknown): Promise<string> => {
+  /** Manda a edição para o servidor e recalcula a tela. `erro` vem vazio quando deu certo. */
+  const enviar = async (caminho: string, method: 'POST' | 'PUT' | 'DELETE', corpo?: unknown): Promise<{ erro: string; novos: ProgramacaoDoMes | null }> => {
     setOcupado(true);
-    setErroEdicao('');
+    setRecado(null);
     try {
       const resposta = await fetch(`/api/dashboard/programacao/${caminho}`, {
         method,
@@ -365,51 +398,76 @@ export const ProgramacaoProducao: React.FC = () => {
       });
       const json = await resposta.json().catch(() => null);
       if (!resposta.ok) throw new Error(json?.error || 'Não foi possível gravar.');
-      await carregar(mes, true);
-      return '';
+      return { erro: '', novos: await carregar(mes, true) };
     } catch (e: any) {
-      return e?.message || 'Não foi possível gravar.';
+      return { erro: e?.message || 'Não foi possível gravar.', novos: null };
     } finally {
       setOcupado(false);
     }
   };
 
+  const avisar = (erroDaGravacao: string, certo: string) => setRecado(erroDaGravacao ? { erro: true, texto: erroDaGravacao } : { erro: false, texto: certo });
+
   /** Muda a semana selecionada (pedidos por dia, na ordem) e grava: a partir daí o agente não a recalcula. */
-  const alterarSemana = async (mudar: (plano: Record<string, number[]>) => void) => {
-    if (!semana) return;
+  const alterarSemana = async (mudar: (plano: Record<string, number[]>) => void, certo = 'Semana gravada.') => {
+    if (!semana) return null;
     const plano: Record<string, number[]> = Object.fromEntries(semana.dias.map((d) => [d.dia, d.pedidos.map((x) => x.numero)]));
     mudar(plano);
-    setErroEdicao(await enviar('semana', 'PUT', { inicio: semana.inicio, dias: plano }));
+    const r = await enviar('semana', 'PUT', { inicio: semana.inicio, dias: plano });
+    avisar(r.erro, certo);
+    return r.novos;
+  };
+
+  const transferir = async (numero: number, codigo: string, de: { inicio: string; dia?: string }, paraInicio: string, paraDia: string) => {
+    const r = await enviar('transferir', 'POST', { numero, de, para: { inicio: paraInicio, dia: paraDia } });
+    avisar(r.erro, `${codigo} transferido para ${rotuloCurto(paraDia)}.${de.inicio === paraInicio ? '' : ' As duas semanas ficaram gravadas.'}`);
+  };
+
+  /** Excluído do dia, o pedido volta para a fila; diz onde o agente o colocou, para não parecer que a exclusão falhou. */
+  const excluir = async (numero: number, codigo: string) => {
+    if (!dia || !semana) return;
+    const novos = await alterarSemana((plano) => { plano[dia.dia] = plano[dia.dia].filter((n) => n !== numero); }, `${codigo} excluído de ${rotuloCurto(dia.dia)}.`);
+    const onde = novos?.disponiveis.find((x) => x.numero === numero)?.onde;
+    if (onde && onde.inicio !== semana.inicio) {
+      setRecado({ erro: false, texto: `${codigo} excluído de ${rotuloCurto(dia.dia)}. Ele voltou para a fila e o agente o colocou na ${onde.nome}.` });
+    }
   };
 
   const voltarAoAutomatico = async () => {
     if (!semana || !window.confirm(`Descartar a ${semana.nome.split(' (')[0]} gravada? As suas edições se perdem e o agente volta a calcular essa semana.`)) return;
-    setEditando(false);
     setDiaSel(0);
-    setErroEdicao(await enviar(`semana/${semana.inicio}`, 'DELETE'));
+    const r = await enviar(`semana/${semana.inicio}`, 'DELETE');
+    avisar(r.erro, 'A semana voltou a ser calculada pelo agente.');
   };
 
-  const edicao: Edicao | undefined = editando && semana && dia ? {
+  const adicionar = (pedido: PedidoDisponivel) => {
+    if (!dia || !semana) return;
+    // Preso em outra semana gravada: precisa sair de lá (transferência). Senão é só incluir aqui.
+    if (pedido.onde?.gravada) void transferir(pedido.numero, pedido.codigo, { inicio: pedido.onde.inicio }, semana.inicio, dia.dia);
+    else void alterarSemana((plano) => { plano[dia.dia].push(pedido.numero); }, `${pedido.codigo} adicionado em ${rotuloCurto(dia.dia)}.`);
+  };
+
+  const edicao: Edicao | undefined = dados && semana && dia ? {
+    semanaInicio: semana.inicio,
     datas: semana.dias.map((d) => d.dia),
+    destinos: dados.destinos ?? [],
     ocupado,
     subir: (i, passo) => void alterarSemana((plano) => {
       const lista = plano[dia.dia];
       [lista[i], lista[i + passo]] = [lista[i + passo], lista[i]];
-    }),
-    mover: (numero, para) => void alterarSemana((plano) => {
-      plano[dia.dia] = plano[dia.dia].filter((n) => n !== numero);
-      if (!plano[para].includes(numero)) plano[para].push(numero);
-    }),
+    }, 'Ordem alterada.'),
+    transferir: (numero, codigo, paraInicio, paraDia) => void transferir(numero, codigo, { inicio: semana.inicio, dia: dia.dia }, paraInicio, paraDia),
     dividir: (numero, para) => void alterarSemana((plano) => {
       if (!plano[para].includes(numero)) plano[para].push(numero);
-    }),
-    tirar: (numero) => void alterarSemana((plano) => {
-      plano[dia.dia] = plano[dia.dia].filter((n) => n !== numero);
-    }),
+    }, 'Pedido dividido em partes iguais.'),
+    excluir: (numero, codigo) => void excluir(numero, codigo),
+    painelAdicionar: (
+      <ProgramacaoIncluirPedido disponiveis={dados.disponiveis} semana={semana} rotuloDoDia={rotuloCurto(dia.dia)} ocupado={ocupado} aoIncluir={adicionar} />
+    ),
   } : undefined;
 
   const salvarRegras = (regras: RegrasProgramacao | null) =>
-    (regras ? enviar('regras', 'PUT', { regras }) : enviar('regras', 'DELETE'));
+    (regras ? enviar('regras', 'PUT', { regras }) : enviar('regras', 'DELETE')).then((r) => r.erro);
 
   return (
     <div className="space-y-4 pb-12 text-[#0b1f4a]">
@@ -486,7 +544,7 @@ export const ProgramacaoProducao: React.FC = () => {
                 <button
                   key={s.nome}
                   type="button"
-                  onClick={() => { setSemanaSel(i); setDiaSel(0); setEditando(false); setErroEdicao(''); }}
+                  onClick={() => { setSemanaSel(i); setDiaSel(0); setRecado(null); }}
                   className={`shrink-0 rounded-xl border px-4 py-2 text-left text-sm transition ${i === semanaSel ? 'border-[#0b5fd6] bg-[#0b5fd6] text-white shadow' : 'border-[#e3e7ef] bg-white hover:border-[#0b5fd6]'}`}
                 >
                   <b className="block">{s.nome.split(' (')[0]}{s.salva && <span className={`ml-1.5 rounded px-1 py-px text-[9px] font-bold ${i === semanaSel ? 'bg-white text-[#0f7a45]' : 'bg-[#0f7a45] text-white'}`}>GRAVADA</span>}{s.emAndamento && <span className={`ml-1.5 rounded px-1 py-px text-[9px] font-bold ${i === semanaSel ? 'bg-white text-[#0b5fd6]' : 'bg-[#f59a14] text-white'}`}>EM ANDAMENTO</span>}</b>
@@ -501,16 +559,13 @@ export const ProgramacaoProducao: React.FC = () => {
               <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${semana.salva ? 'border-[#b7e4cb] bg-[#effaf4]' : 'border-[#d7e3f7] bg-[#f5f9ff]'}`}>
                 <p>
                   {semana.salva ? (
-                    <><b>Semana gravada</b>{semana.salva.por ? ` por ${semana.salva.por}` : ''} em {new Date(semana.salva.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}. O agente não muda mais os pedidos dela.</>
+                    <><b>Semana gravada</b>{semana.salva.por ? ` por ${semana.salva.por}` : ''} em {new Date(semana.salva.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}. O agente não muda mais os pedidos dela; você continua editando na tabela do dia.</>
                   ) : (
-                    <><b>Calculada pelo agente</b> e ainda não gravada: pode mudar quando a carteira mudar. Grave para fixar.</>
+                    <><b>Calculada pelo agente</b> e ainda não gravada: pode mudar quando a carteira mudar. Grave para fixar (qualquer edição na tabela do dia também grava).</>
                   )}
                 </p>
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
                   {ocupado && <Loader2 className="h-4 w-4 animate-spin text-[#0b5fd6]" aria-label="Gravando" />}
-                  <button type="button" onClick={() => setEditando((v) => !v)} aria-pressed={editando} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 font-semibold ${editando ? 'border-[#0b5fd6] bg-[#0b5fd6] text-white' : 'border-neutral-200 bg-white hover:bg-neutral-50'}`}>
-                    <Pencil className="h-4 w-4" aria-hidden="true" /> {editando ? 'Concluir edição' : 'Editar à mão'}
-                  </button>
                   {semana.salva ? (
                     <button type="button" onClick={() => void voltarAoAutomatico()} disabled={ocupado} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 font-semibold hover:bg-neutral-50 disabled:opacity-50">
                       <Undo2 className="h-4 w-4" aria-hidden="true" /> Voltar ao automático
@@ -522,12 +577,6 @@ export const ProgramacaoProducao: React.FC = () => {
                   )}
                 </div>
               </div>
-              {erroEdicao && (
-                <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {erroEdicao}
-                </div>
-              )}
-
               <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
                 <Indicador rotulo="Pedidos" valor={num(semana.pedidos.length)} detalhe={`${semana.novos} novos · ${semana.antigos} antigos`} />
                 <Indicador rotulo="Antigos" valor={`${pct(semana.antigos, semana.pedidos.length)}%`} detalhe={`meta: até ${num((p?.maximoAntigos ?? 0.3) * 100)}%`} alerta={pct(semana.antigos, semana.pedidos.length) > (p?.maximoAntigos ?? 0.3) * 100} />
@@ -616,18 +665,7 @@ export const ProgramacaoProducao: React.FC = () => {
               </Cartao>
               {dia && (
                 <>
-                  <div className="space-y-3 print:hidden">
-                    {editando && (
-                      <ProgramacaoIncluirPedido
-                        disponiveis={dados.disponiveis}
-                        semana={semana}
-                        rotuloDoDia={rotuloCurto(dia.dia)}
-                        ocupado={ocupado}
-                        aoIncluir={(numero) => void alterarSemana((plano) => { plano[dia.dia].push(numero); })}
-                      />
-                    )}
-                    <Dia dia={dia} margem={p?.margemDeMaterial ?? 0.1} edicao={edicao} />
-                  </div>
+                  <div className="print:hidden"><Dia dia={dia} margem={p?.margemDeMaterial ?? 0.1} edicao={edicao} /></div>
                   {/* Na impressão saem todos os dias da semana. */}
                   <div className="hidden space-y-6 print:block">{semana.dias.map((d) => <Dia key={d.dia} dia={d} margem={p?.margemDeMaterial ?? 0.1} />)}</div>
                 </>
@@ -641,6 +679,14 @@ export const ProgramacaoProducao: React.FC = () => {
             </>
           )}
         </>
+      )}
+
+      {(recado || (ocupado && !verRegras)) && (
+        <div role={recado?.erro ? 'alert' : 'status'} className={`fixed bottom-4 left-1/2 z-40 flex w-[min(92vw,560px)] -translate-x-1/2 items-start gap-2 rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg print:hidden ${recado?.erro ? 'border-red-200 bg-red-50 text-red-800' : 'border-[#d7e3f7] bg-white text-[#0b1f4a]'}`}>
+          {ocupado ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#0b5fd6]" aria-hidden="true" /> : recado?.erro ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : null}
+          <span className="flex-1">{ocupado ? 'Gravando…' : recado?.texto}</span>
+          {!ocupado && <button type="button" onClick={() => setRecado(null)} aria-label="Fechar aviso"><X className="h-4 w-4" /></button>}
+        </div>
       )}
 
       {verRegras && dados && (

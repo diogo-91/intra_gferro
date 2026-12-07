@@ -10,7 +10,7 @@ import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
 import { getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
-import { descartarSemana, gravarRegras, gravarSemana, lerProgramacaoDoMes, restaurarRegras } from './programacaoProducao';
+import { descartarSemana, gravarRegras, gravarSemana, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
 import { gerarPdfResumoVendas } from './pdfResumoVendas';
 import { gerarPdfRelatorioFinanceiro } from './pdfRelatorioFinanceiro';
@@ -973,6 +973,7 @@ Contexto da GFERRO:
   };
   app.put('/api/dashboard/programacao/semana', editarProgramacao((req, quem) => gravarSemana(req.body?.inicio, req.body?.dias, quem)));
   app.delete('/api/dashboard/programacao/semana/:inicio', editarProgramacao((req) => descartarSemana(String(req.params.inicio))));
+  app.post('/api/dashboard/programacao/transferir', editarProgramacao((req, quem) => transferirPedido(req.body?.numero, req.body?.de, req.body?.para, quem)));
   app.put('/api/dashboard/programacao/regras', editarProgramacao((req, quem) => gravarRegras(req.body?.regras, quem)));
   app.delete('/api/dashboard/programacao/regras', editarProgramacao(() => restaurarRegras()));
 

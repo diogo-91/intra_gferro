@@ -49,6 +49,11 @@ export function descartarSemana(inicio: string) {
   return chamarServico('/api/programacao/semana', { inicio, acao: 'excluir' });
 }
 
+/** Transfere um pedido para outro dia (mesma semana ou outra); as semanas envolvidas ficam gravadas. */
+export function transferirPedido(numero: unknown, de: unknown, para: unknown, por: string) {
+  return chamarServico('/api/programacao/semana', { acao: 'transferir', numero, de, para, por });
+}
+
 export function gravarRegras(regras: unknown, por: string) {
   return chamarServico('/api/programacao/regras', { regras, por });
 }

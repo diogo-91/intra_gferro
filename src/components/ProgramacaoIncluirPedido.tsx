@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import type { PedidoDisponivel, SemanaProgramada } from '../programacaoProducao';
 
-// Dashboard > Programação > modo edição: escolher um pedido da carteira para pôr no dia selecionado.
+// Dashboard > Programação > Adicionar pedido: escolher um pedido da carteira para pôr no dia selecionado.
 
 const num = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -14,7 +14,7 @@ export const ProgramacaoIncluirPedido: React.FC<{
   semana: SemanaProgramada;
   rotuloDoDia: string;
   ocupado: boolean;
-  aoIncluir: (numero: number) => void;
+  aoIncluir: (pedido: PedidoDisponivel) => void;
 }> = ({ disponiveis, semana, rotuloDoDia, ocupado, aoIncluir }) => {
   const [busca, setBusca] = useState('');
   const naSemana = useMemo(() => new Set(semana.pedidos.map((p) => p.numero)), [semana]);
@@ -26,7 +26,7 @@ export const ProgramacaoIncluirPedido: React.FC<{
   }, [disponiveis, naSemana, busca]);
 
   return (
-    <div className="rounded-2xl border border-dashed border-[#0b5fd6] bg-[#f5f9ff] p-4 text-[#0b1f4a] print:hidden">
+    <div className="mx-5 mt-3 rounded-2xl border border-dashed border-[#0b5fd6] bg-[#f5f9ff] p-4 text-[#0b1f4a] print:hidden">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-sm font-bold">Incluir pedido em {rotuloDoDia}</h4>
         <label className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5">
@@ -51,12 +51,12 @@ export const ProgramacaoIncluirPedido: React.FC<{
                   <td className="px-3 py-1.5 text-right">
                     <button
                       type="button"
-                      disabled={ocupado || presoEmOutra}
-                      title={presoEmOutra ? 'Tire da outra semana gravada primeiro' : `Incluir em ${rotuloDoDia}`}
-                      onClick={() => aoIncluir(p.numero)}
+                      disabled={ocupado}
+                      title={presoEmOutra ? `Tirar da ${p.onde?.nome} e pôr em ${rotuloDoDia}` : `Incluir em ${rotuloDoDia}`}
+                      onClick={() => aoIncluir(p)}
                       className="inline-flex items-center gap-1 rounded-md bg-[#0b5fd6] px-2 py-1 font-bold text-white disabled:bg-neutral-300"
                     >
-                      <Plus className="h-3 w-3" aria-hidden="true" /> Incluir
+                      <Plus className="h-3 w-3" aria-hidden="true" /> {presoEmOutra ? 'Trazer' : 'Incluir'}
                     </button>
                   </td>
                 </tr>
