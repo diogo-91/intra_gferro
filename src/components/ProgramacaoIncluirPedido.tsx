@@ -1,13 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
-import type { PedidoDisponivel, SemanaProgramada } from '../programacaoProducao';
+import { dataBr, moeda, num, semAcento, type PedidoDisponivel, type SemanaProgramada } from '../programacaoProducao';
 
 // Dashboard > Programação > Adicionar pedido: escolher um pedido da carteira para pôr no dia selecionado.
-
-const num = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
-const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const dataBr = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
-const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export const ProgramacaoIncluirPedido: React.FC<{
   disponiveis: PedidoDisponivel[];

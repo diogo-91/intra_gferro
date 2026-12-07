@@ -1,8 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CalendarRange, Factory, Loader2, Package, Plus, Printer, RefreshCw, Save, SlidersHorizontal, Trash2, Truck, Undo2, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarRange, Factory, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
 import {
   SETORES,
+  dataBr,
+  diaCurto,
+  moeda,
+  nomeDoDia,
+  num,
+  rotuloCurto,
+  semAcento,
   type CargaDoDia,
+  type PedidoDoDia,
   type DestinoTransferencia,
   type DiaProgramado,
   type GrupoProgramacao,
@@ -13,6 +21,7 @@ import {
   type SemanaProgramada,
   type UsoDosSetores,
 } from '../programacaoProducao';
+import { ProgramacaoCargas, type VisaoDaCarteira } from './ProgramacaoCargas';
 import { ProgramacaoIncluirPedido } from './ProgramacaoIncluirPedido';
 import { ProgramacaoRegras } from './ProgramacaoRegras';
 
@@ -22,13 +31,7 @@ import { ProgramacaoRegras } from './ProgramacaoRegras';
 // semana gravada não é mais recalculada.
 
 const NOMES_MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
-const num = (v: number, casas = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
-const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const dataBr = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
-const diaCurto = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-const nomeDoDia = (iso: string) => DIAS[new Date(`${iso}T12:00:00`).getDay()];
 const pct = (parte: number, total: number) => (total ? Math.round((parte / total) * 100) : 0);
 
 function mesesDisponiveis(): { id: string; nome: string }[] {
@@ -152,16 +155,44 @@ interface Edicao {
   painelAdicionar: React.ReactNode;
 }
 
-const rotuloCurto = (iso: string) => `${nomeDoDia(iso).slice(0, 3).toLowerCase()} ${diaCurto(iso)}`;
 
 const BotaoIcone: React.FC<{ rotulo: string; desativado?: boolean; onClick: () => void; children: React.ReactNode }> = ({ rotulo, desativado, onClick, children }) => (
   <button type="button" title={rotulo} aria-label={rotulo} disabled={desativado} onClick={onClick} className="rounded border border-neutral-200 bg-white p-1 hover:border-[#0b5fd6] disabled:opacity-30">{children}</button>
 );
 
-const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao }> = ({ dia, margem, edicao }) => {
+const SEM_FILTRO = { busca: '', rota: '', perfil: '', cor: '', tipo: '' };
+
+const TIPOS: Record<string, (p: PedidoDoDia) => boolean> = {
+  Novos: (p) => p.novo,
+  Antigos: (p) => !p.novo,
+  'Com valor a receber': (p) => p.temRecebivel,
+  Quitados: (p) => !p.temRecebivel,
+};
+
+/** Valores que aparecem no dia; pedido com mais de um perfil ou cor vem como "A / B". */
+const opcoes = (pedidos: PedidoDoDia[], campo: (p: PedidoDoDia) => string) =>
+  [...new Set(pedidos.flatMap((p) => campo(p).split(' / ')).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+
+const rotaDe = (p: PedidoDoDia) => (p.rotaNumero == null ? 'Sem rota' : `Rota ${p.rotaNumero}`);
+
+const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao?: VisaoDaCarteira }> = ({ dia, margem, edicao, visao }) => {
   const [adicionando, setAdicionando] = useState(false);
-  const totalKm = dia.cargas.reduce((t, c) => t + c.km, 0);
-  const totalDiesel = dia.cargas.reduce((t, c) => t + c.diesel, 0);
+  const [filtro, setFiltro] = useState(SEM_FILTRO);
+  const filtrando = Object.values(filtro).some(Boolean);
+  const termo = semAcento(filtro.busca.trim());
+  // O número de ordem e as setas usam a posição na lista inteira do dia, não na filtrada.
+  const linhas = dia.pedidos.map((p, i) => ({ p, i })).filter(({ p }) =>
+    (!termo || semAcento(`${p.codigo} ${p.cliente} ${p.cidade}`).includes(termo))
+    && (!filtro.rota || rotaDe(p) === filtro.rota)
+    && (!filtro.perfil || p.perfil.split(' / ').includes(filtro.perfil))
+    && (!filtro.cor || p.cor.split(' / ').includes(filtro.cor))
+    && (!filtro.tipo || TIPOS[filtro.tipo](p)));
+  const selecao = (campo: 'rota' | 'perfil' | 'cor' | 'tipo', rotulo: string, valores: string[]) => (
+    <select value={filtro[campo]} onChange={(e) => setFiltro((f) => ({ ...f, [campo]: e.target.value }))} aria-label={`Filtrar por ${campo}`} className={`rounded-lg border bg-white px-2 py-1.5 font-semibold ${filtro[campo] ? 'border-[#0b5fd6] text-[#0b5fd6]' : 'border-neutral-200'}`}>
+      <option value="">{rotulo}</option>
+      {valores.map((v) => <option key={v} value={v}>{v}</option>)}
+    </select>
+  );
   return (
     <div className="space-y-3">
       <Cartao>
@@ -194,6 +225,26 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao }> = (
           )}
         </div>
         {adicionando && edicao?.painelAdicionar}
+        {visao && (
+          <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-xs print:hidden">
+            <label className="flex items-center gap-1.5 rounded-lg border border-neutral-200 px-2 py-1.5">
+              <Search className="h-3.5 w-3.5 text-[#8a93a8]" aria-hidden="true" />
+              <input value={filtro.busca} onChange={(e) => setFiltro((f) => ({ ...f, busca: e.target.value }))} placeholder="Pedido, cliente ou cidade" aria-label="Filtrar pedidos do dia" className="w-48 outline-none" />
+            </label>
+            {selecao('rota', 'Todas as rotas', opcoes(dia.pedidos, rotaDe))}
+            {selecao('perfil', 'Todos os perfis', opcoes(dia.pedidos, (x) => x.perfil))}
+            {selecao('cor', 'Todas as cores', opcoes(dia.pedidos, (x) => x.cor))}
+            {selecao('tipo', 'Todos os pedidos', Object.keys(TIPOS))}
+            {filtrando && (
+              <>
+                <span className="text-[#566179]">
+                  <b className="text-[#0b1f4a]">{linhas.length} de {dia.pedidos.length}</b> · {num(linhas.reduce((t, x) => t + x.p.m2, 0))} m² · {num(linhas.reduce((t, x) => t + x.p.bobinaKg, 0))} kg · {moeda(linhas.reduce((t, x) => t + x.p.aReceberNoDia, 0))} a receber
+                </span>
+                <button type="button" onClick={() => setFiltro(SEM_FILTRO)} className="font-bold text-[#0b5fd6]">Limpar filtros</button>
+              </>
+            )}
+          </div>
+        )}
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-xs">
             <thead className="bg-[#f6f8fc] text-[11px] uppercase tracking-wide text-[#566179]">
@@ -205,12 +256,13 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao }> = (
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf0f6]">
-              {dia.pedidos.map((p, i) => (
+              {filtrando && linhas.length === 0 && <tr><td colSpan={12} className="px-3 py-3 text-[#566179]">Nenhum pedido do dia com esse filtro.</td></tr>}
+              {linhas.map(({ p, i }) => (
                 <tr key={p.codigo} className={p.novo ? 'bg-[#eaf3ff]' : ''}>
                   <td className="px-2 py-1 tabular-nums text-[#8a93a8]">
                     <div className="flex items-center gap-1">
                       <span className="w-4">{i + 1}</span>
-                      {edicao && (
+                      {edicao && !filtrando && (
                         <span className="flex flex-col print:hidden">
                           <button type="button" title="Subir na ordem" aria-label={`Subir ${p.codigo}`} disabled={edicao.ocupado || i === 0} onClick={() => edicao.subir(i, -1)} className="rounded hover:bg-[#dbe7fb] hover:text-[#0b5fd6] disabled:invisible"><ArrowUp className="h-3 w-3" /></button>
                           <button type="button" title="Descer na ordem" aria-label={`Descer ${p.codigo}`} disabled={edicao.ocupado || i === dia.pedidos.length - 1} onClick={() => edicao.subir(i, 1)} className="rounded hover:bg-[#dbe7fb] hover:text-[#0b5fd6] disabled:invisible"><ArrowDown className="h-3 w-3" /></button>
@@ -273,53 +325,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao }> = (
         </div>
       </Cartao>
 
-      <Cartao className="overflow-hidden p-0">
-        <div className="flex items-center gap-2 px-5 pt-4">
-          <Truck className="h-4 w-4 text-[#0b5fd6]" aria-hidden="true" />
-          <h4 className="text-sm font-bold">Para onde vai — cargas que saem {nomeDoDia(dia.carrega).toLowerCase()}, {diaCurto(dia.carrega)}</h4>
-        </div>
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left text-xs">
-            <thead className="bg-[#f6f8fc] text-[11px] uppercase tracking-wide text-[#566179]">
-              <tr>
-                <th className="px-3 py-2">Rota</th><th className="px-3 py-2">Paradas (na ordem de entrega)</th><th className="px-3 py-2 text-right">Pedidos</th>
-                <th className="px-3 py-2 text-right">Carga (kg)</th><th className="px-3 py-2 text-right">Km</th><th className="px-3 py-2 text-right">Diesel (l)</th>
-                <th className="px-3 py-2 text-right">Diesel</th><th className="px-3 py-2 text-right">Pedágio</th><th className="px-3 py-2 text-right">A receber</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#edf0f6]">
-              {dia.cargas.map((c) => (
-                <tr key={c.rota} className={avaliarTransportadora(c) ? 'bg-[#fde8e9]' : ''}>
-                  <td className="px-3 py-1.5 font-bold">
-                    {c.rota}
-                    {avaliarTransportadora(c) && <span className="block text-[10px] font-semibold text-[#d4162f]">avaliar transportadora</span>}
-                  </td>
-                  <td className="px-3 py-1.5">
-                    {c.paradas.map((x) => `${x.cidade} (${x.entregas})`).join(' › ') || '—'}
-                    {c.semCoordenada.length > 0 && <span className="text-[#b45309]"> · sem localização: {c.semCoordenada.join(', ')}</span>}
-                  </td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{c.pedidos}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{num(c.kg)}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{num(c.km)}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{num(c.litros)}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{moeda(c.diesel)}</td>
-                  <td className="px-3 py-1.5 text-right text-[#8a93a8]">{c.pedagio == null ? 'pendente' : moeda(c.pedagio)}</td>
-                  <td className="whitespace-nowrap px-3 py-1.5 text-right font-semibold tabular-nums">{moeda(c.aReceber)}</td>
-                </tr>
-              ))}
-              <tr className="bg-[#f6f8fc] font-bold">
-                <td className="px-3 py-2">Total do dia</td><td />
-                <td className="px-3 py-2 text-right tabular-nums">{dia.cargas.reduce((t, c) => t + c.pedidos, 0)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{num(dia.cargas.reduce((t, c) => t + c.kg, 0))}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{num(totalKm)}</td><td />
-                <td className="px-3 py-2 text-right tabular-nums">{moeda(totalDiesel)}</td>
-                <td className="px-3 py-2 text-right text-[#8a93a8]">pendente</td>
-                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{moeda(dia.aReceber)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </Cartao>
+      <ProgramacaoCargas dia={dia} visao={visao} />
     </div>
   );
 };
@@ -665,7 +671,9 @@ export const ProgramacaoProducao: React.FC = () => {
               </Cartao>
               {dia && (
                 <>
-                  <div className="print:hidden"><Dia dia={dia} margem={p?.margemDeMaterial ?? 0.1} edicao={edicao} /></div>
+                  <div className="print:hidden">
+                    <Dia key={dia.dia} dia={dia} margem={p?.margemDeMaterial ?? 0.1} edicao={edicao} visao={{ disponiveis: dados.disponiveis, semanas: dados.semanas, semanaInicio: semana.inicio }} />
+                  </div>
                   {/* Na impressão saem todos os dias da semana. */}
                   <div className="hidden space-y-6 print:block">{semana.dias.map((d) => <Dia key={d.dia} dia={d} margem={p?.margemDeMaterial ?? 0.1} />)}</div>
                 </>

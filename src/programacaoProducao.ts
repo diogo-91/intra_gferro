@@ -180,3 +180,17 @@ export interface ProgramacaoDoMes {
   semanasOcultas: string[];
   semanas: SemanaProgramada[];
 }
+
+// ---- Formatação usada pelas peças da tela ----
+
+const DIAS_DA_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+export const num = (v: number, casas = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+export const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const dataBr = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
+export const diaCurto = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+export const nomeDoDia = (iso: string) => DIAS_DA_SEMANA[new Date(`${iso}T12:00:00`).getDay()];
+/** "ter 08/12" */
+export const rotuloCurto = (iso: string) => `${nomeDoDia(iso).slice(0, 3).toLowerCase()} ${diaCurto(iso)}`;
+/** Para busca sem diferenciar acento e maiúscula. */
+export const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
