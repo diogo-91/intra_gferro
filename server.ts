@@ -10,7 +10,8 @@ import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
 import { getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
-import { descartarSemana, gravarRegras, gravarSemana, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
+import { descartarSemana, gravarRegras, gravarSemana, lerDiaDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
+import { gerarPdfProgramacaoDia } from './pdfProgramacaoDia';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
 import { gerarPdfResumoVendas } from './pdfResumoVendas';
 import { gerarPdfRelatorioFinanceiro } from './pdfRelatorioFinanceiro';
@@ -956,6 +957,22 @@ Contexto da GFERRO:
     } catch (error: any) {
       console.error('Erro ao ler a programação de produção:', error?.message ?? error);
       res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível calcular a programação de produção.' });
+    }
+  });
+
+  // Relatório completo (PDF) do dia escolhido.
+  app.get('/api/dashboard/programacao/relatorio/pdf', async (req, res) => {
+    try {
+      const dados = await lerDiaDaProgramacao(String(req.query.data ?? ''));
+      const doc = new PDFDocument({ margin: 32, size: 'A4', layout: 'landscape', bufferPages: true });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="programacao-${dados.dia.dia}.pdf"`);
+      doc.pipe(res);
+      gerarPdfProgramacaoDia(doc, dados);
+      doc.end();
+    } catch (error: any) {
+      console.error('Erro ao gerar o relatório da programação:', error?.message ?? error);
+      res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível gerar o relatório.' });
     }
   });
 

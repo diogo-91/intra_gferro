@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CalendarRange, Factory, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarRange, Factory, FileDown, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
 import {
   SETORES,
   dataBr,
@@ -343,6 +343,9 @@ export const ProgramacaoProducao: React.FC = () => {
   const [ocupado, setOcupado] = useState(false);
   const [recado, setRecado] = useState<{ erro: boolean; texto: string } | null>(null);
   const [verRegras, setVerRegras] = useState(false);
+  /** Data escolhida para o relatório; vazia = acompanha o dia aberto na tela. */
+  const [dataEscolhida, setDataEscolhida] = useState('');
+  const [gerando, setGerando] = useState(false);
 
   /** `manter`: recarrega sem voltar para a primeira semana/dia (depois de uma edição). */
   const carregar = useCallback(async (m: string, manter = false) => {
@@ -472,6 +475,27 @@ export const ProgramacaoProducao: React.FC = () => {
     ),
   } : undefined;
 
+  const dataDoRelatorio = dataEscolhida || dia?.dia || '';
+
+  const gerarRelatorio = async () => {
+    setGerando(true);
+    setRecado(null);
+    try {
+      const resposta = await fetch(`/api/dashboard/programacao/relatorio/pdf?data=${dataDoRelatorio}`, { credentials: 'include' });
+      if (!resposta.ok) throw new Error((await resposta.json().catch(() => null))?.error || 'Não foi possível gerar o relatório.');
+      const url = URL.createObjectURL(await resposta.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `programacao-${dataDoRelatorio}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      setRecado({ erro: true, texto: e?.message || 'Não foi possível gerar o relatório.' });
+    } finally {
+      setGerando(false);
+    }
+  };
+
   const salvarRegras = (regras: RegrasProgramacao | null) =>
     (regras ? enviar('regras', 'PUT', { regras }) : enviar('regras', 'DELETE')).then((r) => r.erro);
 
@@ -485,7 +509,7 @@ export const ProgramacaoProducao: React.FC = () => {
             O PCP pode editar à mão e gravar cada semana; nada é escrito no Nomus.
           </p>
         </div>
-        <div className="flex items-center gap-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           <select value={mes} onChange={(e) => setMes(e.target.value)} className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-bold text-[#0b5fd6]" aria-label="Mês da programação">
             {meses.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
           </select>
@@ -498,6 +522,15 @@ export const ProgramacaoProducao: React.FC = () => {
           <button type="button" onClick={() => window.print()} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
             <Printer className="h-4 w-4" aria-hidden="true" /> Imprimir
           </button>
+          <div className="flex items-center gap-2 rounded-lg border border-[#d7e3f7] bg-[#f5f9ff] py-1 pl-3 pr-1">
+            <label className="flex items-center gap-1.5 text-sm font-semibold text-[#566179]">
+              Dia
+              <input type="date" value={dataDoRelatorio} onChange={(e) => setDataEscolhida(e.target.value)} className="rounded-md border border-neutral-200 bg-white px-2 py-1 text-sm font-semibold text-[#0b1f4a]" />
+            </label>
+            <button type="button" onClick={() => void gerarRelatorio()} disabled={!dataDoRelatorio || gerando} className="inline-flex items-center gap-1.5 rounded-md bg-[#0b5fd6] px-3 py-1.5 text-sm font-bold text-white hover:bg-[#0a4fb8] disabled:opacity-50">
+              {gerando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />} Gerar relatório completo
+            </button>
+          </div>
         </div>
       </header>
 
@@ -550,7 +583,7 @@ export const ProgramacaoProducao: React.FC = () => {
                 <button
                   key={s.nome}
                   type="button"
-                  onClick={() => { setSemanaSel(i); setDiaSel(0); setRecado(null); }}
+                  onClick={() => { setSemanaSel(i); setDiaSel(0); setRecado(null); setDataEscolhida(''); }}
                   className={`shrink-0 rounded-xl border px-4 py-2 text-left text-sm transition ${i === semanaSel ? 'border-[#0b5fd6] bg-[#0b5fd6] text-white shadow' : 'border-[#e3e7ef] bg-white hover:border-[#0b5fd6]'}`}
                 >
                   <b className="block">{s.nome.split(' (')[0]}{s.salva && <span className={`ml-1.5 rounded px-1 py-px text-[9px] font-bold ${i === semanaSel ? 'bg-white text-[#0f7a45]' : 'bg-[#0f7a45] text-white'}`}>GRAVADA</span>}{s.emAndamento && <span className={`ml-1.5 rounded px-1 py-px text-[9px] font-bold ${i === semanaSel ? 'bg-white text-[#0b5fd6]' : 'bg-[#f59a14] text-white'}`}>EM ANDAMENTO</span>}</b>
@@ -657,7 +690,7 @@ export const ProgramacaoProducao: React.FC = () => {
                     <button
                       key={d.dia}
                       type="button"
-                      onClick={() => setDiaSel(i)}
+                      onClick={() => { setDiaSel(i); setDataEscolhida(''); }}
                       className={`w-[180px] shrink-0 rounded-xl border px-3 py-2 text-left text-sm ${i === diaSel ? 'border-[#0b5fd6] bg-[#eaf3ff]' : 'border-[#e3e7ef] bg-white hover:border-[#0b5fd6]'}`}
                     >
                       <b className="block">{nomeDoDia(d.dia)} {diaCurto(d.dia)}</b>
