@@ -10,7 +10,8 @@ export interface AcoesDados {
   vera: { conversa: string; prints: PrintInfo[] };
   dirceu: { conversa: string; prints: PrintInfo[] };
   decisao: '' | 'MANTEM' | 'CANCELAR';
-  financeiro: { realizada: '' | 'SIM' | 'NAO'; data: string | null; quem: string };
+  /** `quem` não vem quando o PCP ainda não foi atualizado: aí não dá para gravar quem fez. */
+  financeiro: { realizada: '' | 'SIM' | 'NAO'; data: string | null; quem?: string };
   feitas: number;
   datas: Record<'sac' | 'vera' | 'dirceu' | 'decisao' | 'financeiro', string | null>;
 }
@@ -18,7 +19,7 @@ export interface EtapaResumo { chave?: string; nome: string; feita: boolean; det
 /** Quem pode fazer a devolução do dinheiro (o PCP aceita só estes nomes). */
 export const QUEM_DEVOLVE = ['Aline', 'Gabi'];
 /** O que a fila mostra de cada devolução e que muda quando as ações são gravadas. */
-export interface ResumoAcoes { etapas: EtapaResumo[]; etapasFeitas: number; decisao: string; finRealizada: string; finData: string | null; finQuem: string }
+export interface ResumoAcoes { etapas: EtapaResumo[]; etapasFeitas: number; decisao: string; finRealizada: string; finData: string | null; finQuem?: string }
 
 type Etapa = 'sac' | 'vera' | 'dirceu' | 'decisao' | 'financeiro';
 type EtapaComPrint = 'sac' | 'vera' | 'dirceu';
@@ -50,7 +51,7 @@ export function etapasDe(d: AcoesDados, textos?: Textos): EtapaResumo[] {
 
 export function resumoDe(d: AcoesDados, textos?: Textos): ResumoAcoes {
   const etapas = etapasDe(d, textos);
-  return { etapas, etapasFeitas: etapas.filter((x) => x.feita).length, decisao: d.decisao, finRealizada: d.financeiro.realizada, finData: d.financeiro.data, finQuem: d.financeiro.quem || '' };
+  return { etapas, etapasFeitas: etapas.filter((x) => x.feita).length, decisao: d.decisao, finRealizada: d.financeiro.realizada, finData: d.financeiro.data, finQuem: d.financeiro.quem };
 }
 
 function etapaFeita(k: Etapa, d: AcoesDados, t: Textos): boolean {
@@ -182,7 +183,7 @@ export const AcoesDevolucao: React.FC<Props> = ({ devolucao, onFechar, onAtualiz
     if (!dados) return;
     sujo.current.set(campo, valor);
     if (campo === 'decisao') setDados({ ...dados, decisao: valor as AcoesDados['decisao'] });
-    if (campo === 'finRealizada') setDados({ ...dados, financeiro: { realizada: valor as 'SIM' | 'NAO', data: valor === 'SIM' ? dados.financeiro.data : null, quem: valor === 'SIM' ? dados.financeiro.quem : '' } });
+    if (campo === 'finRealizada') setDados({ ...dados, financeiro: { realizada: valor as 'SIM' | 'NAO', data: valor === 'SIM' ? dados.financeiro.data : null, quem: valor === 'SIM' || dados.financeiro.quem === undefined ? dados.financeiro.quem : '' } });
     if (campo === 'finQuem') setDados({ ...dados, financeiro: { ...dados.financeiro, quem: valor || '' } });
     void salvar();
   };
@@ -354,7 +355,7 @@ export const AcoesDevolucao: React.FC<Props> = ({ devolucao, onFechar, onAtualiz
                         />
                       </label>
                     )}
-                    {dados.financeiro.realizada === 'SIM' && (
+                    {dados.financeiro.realizada === 'SIM' && dados.financeiro.quem !== undefined && (
                       <div className="mt-2 text-[11.5px] font-bold text-slate-500">Quem fez a devolução?
                         <div className="mt-1 flex flex-wrap gap-2" role="radiogroup" aria-label="Quem fez a devolução">
                           {QUEM_DEVOLVE.map((nome) => opcao('finQuem', nome, nome, dados.financeiro.quem === nome, () => marcar('finQuem', nome)))}

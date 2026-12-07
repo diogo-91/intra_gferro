@@ -129,11 +129,28 @@ const SEM_REGISTROS: RespostaPcp = { urgentes: [], devolucoes: [], defeitos: [] 
 const ERRO_RESPOSTA_INVALIDA = 'O servidor não respondeu como esperado. Atualize a página; se continuar, o servidor ainda não foi atualizado com esta funcionalidade.';
 const filtroInicial = (aba?: Aba): Filtro => ({ q: '', de: '', ate: '', status: aba === 'convertidos' || aba === 'financeiro' ? 'todas' : 'pendentes', ordem: 'recentes' });
 
+/**
+ * PCP ainda sem a atualização: a decisão e o financeiro vêm só no texto das etapas (4 = Decisão, 5 = Financeiro).
+ * `finQuem` continua ausente, e a tela usa isso para bloquear "Quem fez", que esse PCP não grava.
+ */
+function completar(d: Registro): Registro {
+  if (d.decisao !== undefined) return d;
+  const financeiro = d.etapas?.[4]?.detalhe ?? '';
+  const data = financeiro.match(/(\d\d)\/(\d\d)\/(\d{4})/);
+  return {
+    ...d,
+    decisao: d.etapas?.[3]?.detalhe === 'Cliente quer cancelar' ? 'CANCELAR' : '',
+    finRealizada: financeiro.startsWith('Devolução realizada') ? 'SIM' : financeiro ? 'NAO' : '',
+    finData: data ? `${data[3]}-${data[2]}-${data[1]}` : null,
+  };
+}
+
 async function chamar<T = any>(url: string, init?: RequestInit): Promise<T> {
   const resposta = await fetch(url, init && init.body ? { ...init, headers: { 'Content-Type': 'application/json' } } : init);
   const corpo = await resposta.json().catch(() => null);
   if (!resposta.ok) throw new Error(corpo?.error || 'Não foi possível concluir a operação.');
   if (corpo === null) throw new Error(ERRO_RESPOSTA_INVALIDA);
+  if (Array.isArray(corpo.devolucoes)) corpo.devolucoes = corpo.devolucoes.map(completar);
   return corpo;
 }
 
@@ -669,7 +686,7 @@ export const PedidosProblematicos: React.FC = () => {
       );
     }
     if (c.tipo === 'finQuem') return (
-      <select value={String(r.finQuem || '')} disabled={!devolvida(r)} title={devolvida(r) ? undefined : 'Marque "Sim" em Devolução realizada para informar quem fez'} aria-label={`Quem fez a devolução do pedido ${r.numeroPedido}`} onChange={(e) => void salvarFinanceiro(r, { finQuem: e.target.value })} className={`${entradaCelula} min-w-[72px]`}>
+      <select value={String(r.finQuem || '')} disabled={!devolvida(r) || r.finQuem === undefined} title={r.finQuem === undefined ? 'Falta atualizar o PCP para gravar quem fez' : devolvida(r) ? undefined : 'Marque "Sim" em Devolução realizada para informar quem fez'} aria-label={`Quem fez a devolução do pedido ${r.numeroPedido}`} onChange={(e) => void salvarFinanceiro(r, { finQuem: e.target.value })} className={`${entradaCelula} min-w-[72px]`}>
         <option value="">—</option>
         {QUEM_DEVOLVE.map((nome) => <option key={nome} value={nome}>{nome}</option>)}
       </select>
@@ -848,6 +865,10 @@ export const PedidosProblematicos: React.FC = () => {
               )}
             </div>
           </div>
+
+          {aba === 'financeiro' && todos.some((r) => r.finQuem === undefined) && (
+            <p role="note" className="mb-3 rounded-xl border border-yellow-300 bg-yellow-50 p-3 text-xs text-yellow-900">O PCP ainda não foi atualizado: a coluna <b>Quem fez</b> fica bloqueada até lá. O restante já funciona.</p>
+          )}
 
           {carregando ? (
             <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-neutral-400" aria-label="Carregando" /></div>
