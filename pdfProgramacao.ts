@@ -1,5 +1,6 @@
-// Desenha o relatório completo de um dia da programação de produção (resumo, setores, material, pedidos e cargas) num
-// PDFDocument A4 deitado já criado — ver server.ts, GET /api/dashboard/programacao/relatorio/pdf.
+// Desenha o relatório completo da programação de produção num PDFDocument A4 deitado já criado (ver server.ts, GET
+// /api/dashboard/programacao/relatorio/pdf): com mais de um dia, um resumo do período (por dia, material e semanas) e
+// depois cada dia completo (pedidos, setores, material e cargas).
 
 import PDFDocument from 'pdfkit';
 import {
@@ -130,13 +131,14 @@ function observacoes(p: PedidoDoDia): string {
   ].filter(Boolean).join(', ');
 }
 
-export interface DadosDoRelatorio {
+interface DiaDoRelatorio {
   programacao: ProgramacaoDoMes;
   semana: SemanaProgramada;
   dia: DiaProgramado;
 }
 
-export function gerarPdfProgramacaoDia(doc: PDFDoc, { programacao, semana, dia }: DadosDoRelatorio) {
+/** Um dia completo; `comAvisos` põe os avisos da semana no fim (no período eles saem uma vez, no resumo). */
+function desenharDia(doc: PDFDoc, { programacao, semana, dia }: DiaDoRelatorio, comAvisos: boolean) {
   const x = doc.page.margins.left;
   const larguraUtil = doc.page.width - x - doc.page.margins.right;
   const margem = num(programacao.parametros.margemDeMaterial * 100);
@@ -252,15 +254,115 @@ export function gerarPdfProgramacaoDia(doc: PDFDoc, { programacao, semana, dia }
     { width: larguraUtil },
   );
 
-  if (semana.avisos.length) {
+  if (comAvisos && semana.avisos.length) {
     titulo(doc, 'Avisos da semana');
-    for (const aviso of semana.avisos) {
-      doc.font('Helvetica').fontSize(8.5);
-      const y = reservar(doc, doc.heightOfString(`• ${aviso}`, { width: larguraUtil }) + 3);
-      doc.fillColor('#8a5a00').text(`• ${aviso}`, x, y, { width: larguraUtil });
-      doc.y += 3;
-    }
+    desenharAvisos(doc, semana.avisos);
   }
+}
+
+function desenharAvisos(doc: PDFDoc, avisos: string[]) {
+  const x = doc.page.margins.left;
+  const width = doc.page.width - x - doc.page.margins.right;
+  for (const aviso of avisos) {
+    doc.font('Helvetica').fontSize(8.5);
+    const y = reservar(doc, doc.heightOfString(`• ${aviso}`, { width }) + 3);
+    doc.fillColor('#8a5a00').text(`• ${aviso}`, x, y, { width });
+    doc.y += 3;
+  }
+}
+
+/** Soma o material de vários dias, juntando os detalhes pelo nome (perfil ou cor). */
+function somarMateriais(lista: MateriaisProgramacao[]): MateriaisProgramacao {
+  const total = (campo: 'bobinaKg' | 'chapaForroM' | 'epsM' | 'pirM' | 'colaTubos' | 'tintaKg') => lista.reduce((t, m) => t + m[campo], 0);
+  const porNome = (campo: 'bobinaPorPerfil' | 'chapaForroPorCor' | 'tintaPorCor'): Quantidade[] => {
+    const soma = new Map<string, number>();
+    for (const x of lista.flatMap((m) => m[campo])) soma.set(x.nome, (soma.get(x.nome) ?? 0) + x.quantidade);
+    return [...soma].map(([nome, quantidade]) => ({ nome, quantidade })).sort((a, b) => b.quantidade - a.quantidade);
+  };
+  return {
+    bobinaKg: total('bobinaKg'),
+    bobinaPorPerfil: porNome('bobinaPorPerfil'),
+    chapaForroM: total('chapaForroM'),
+    chapaForroPorCor: porNome('chapaForroPorCor'),
+    epsM: total('epsM'),
+    pirM: total('pirM'),
+    colaTubos: total('colaTubos'),
+    tintaKg: total('tintaKg'),
+    tintaPorCor: porNome('tintaPorCor'),
+  };
+}
+
+function desenharResumo(doc: PDFDoc, { itens, inicio, fim, aviso }: DadosDoRelatorio) {
+  const x = doc.page.margins.left;
+  const { programacao } = itens[0];
+  const dias = itens.map((i) => i.dia);
+  const soma = (campo: (d: DiaProgramado) => number) => dias.reduce((t, d) => t + campo(d), 0);
+  const pedidos = new Set(dias.flatMap((d) => d.pedidos.map((p) => p.numero))).size;
+
+  doc.font('Helvetica-Bold').fontSize(17).fillColor(AZUL).text(`Programação de Produção — ${dataBr(inicio)} a ${dataBr(fim)}`, x, doc.page.margins.top);
+  doc.font('Helvetica').fontSize(9).fillColor(CINZA)
+    .text(`Carteira do Nomus${programacao.ultimaSync ? ` sincronizada em ${dataHora(programacao.ultimaSync)}` : ''} · relatório gerado em ${dataHora(new Date().toISOString())}`, x, doc.y + 3);
+  if (aviso) doc.fillColor('#8a5a00').text(aviso, x, doc.y + 2);
+  doc.font('Helvetica-Bold').fontSize(11).fillColor('#000').text(
+    `${dias.length} dias de produção · ${pedidos} pedidos · ${num(soma((d) => d.m2))} m² de telha · ${num(soma((d) => d.bobinaKg))} kg de bobina · ${moeda(soma((d) => d.aReceber))} a receber`,
+    x,
+    doc.y + 8,
+  );
+
+  titulo(doc, 'Resumo por dia (ocupação de cada setor)');
+  tabela(doc, [
+    { titulo: 'Produção', largura: 100 },
+    { titulo: 'Carrega', largura: 80 },
+    { titulo: 'Pedidos', largura: 45, direita: true },
+    { titulo: 'Telha (m²)', largura: 55, direita: true },
+    { titulo: 'Bobina (kg)', largura: 60, direita: true },
+    { titulo: 'A receber', largura: 85, direita: true },
+    ...SETORES.map((s): Coluna => ({ titulo: s.nome, largura: 56, direita: true })),
+  ], [
+    ...dias.map((d): Linha => ({
+      celulas: [diaComNome(d.dia), diaComNome(d.carrega), String(d.pedidos.length), num(d.m2), num(d.bobinaKg), moeda(d.aReceber), ...SETORES.map((s) => `${num(d.setores[s.id].ocupacao)}%`)],
+    })),
+    { celulas: ['Total', '', String(pedidos), num(soma((d) => d.m2)), num(soma((d) => d.bobinaKg)), moeda(soma((d) => d.aReceber))], negrito: true, fundo: '#f6f8fc' },
+  ]);
+
+  for (const semana of new Map(itens.map((i) => [i.semana.inicio, i.semana])).values()) {
+    const situacao = semana.salva ? 'gravada' : 'calculada pelo agente, ainda não gravada (pode mudar)';
+    titulo(doc, `Semana de ${dataBr(semana.inicio)} — ${situacao}`);
+    desenharAvisos(doc, semana.avisos);
+  }
+
+  titulo(doc, 'Material do período');
+  tabela(doc, [
+    { titulo: 'Material', largura: 230 },
+    { titulo: `Separar (com ${num(programacao.parametros.margemDeMaterial * 100)}% de segurança)`, largura: 160, direita: true },
+    { titulo: 'Sem margem', largura: 160, direita: true },
+  ], linhasDeMaterial(somarMateriais(dias.map((d) => d.materiaisComMargem)), somarMateriais(dias.map((d) => d.materiais))));
+  doc.font('Helvetica').fontSize(7.5).fillColor(CINZA).text('Não desconta o estoque.', x, doc.y + 3);
+}
+
+export interface DadosDoRelatorio {
+  itens: DiaDoRelatorio[];
+  inicio: string;
+  fim: string;
+  /** Recado sobre o que ficou fora do período (vazio quando entrou tudo). */
+  aviso: string;
+}
+
+export function gerarPdfProgramacao(doc: PDFDoc, dados: DadosDoRelatorio) {
+  const { itens, aviso } = dados;
+  const x = doc.page.margins.left;
+  const larguraUtil = doc.page.width - x - doc.page.margins.right;
+  const umDia = itens.length === 1;
+  if (!umDia) desenharResumo(doc, dados);
+  itens.forEach((item, i) => {
+    if (!umDia || i > 0) {
+      doc.addPage();
+      doc.y = doc.page.margins.top;
+    }
+    desenharDia(doc, item, umDia);
+  });
+  if (umDia && aviso) desenharAvisos(doc, [aviso]);
+  const rotulo = umDia ? dataBr(itens[0].dia.dia) : `${dataBr(dados.inicio)} a ${dataBr(dados.fim)}`;
 
   // Rodapé com a numeração (o documento precisa de bufferPages). A margem inferior sai de cena para o texto não criar página.
   const paginas = doc.bufferedPageRange();
@@ -269,7 +371,7 @@ export function gerarPdfProgramacaoDia(doc: PDFDoc, { programacao, semana, dia }
     const margemInferior = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
     doc.font('Helvetica').fontSize(7.5).fillColor('#888')
-      .text(`GFERRO · Programação de ${dataBr(dia.dia)} · página ${i + 1} de ${paginas.count}`, x, doc.page.height - margemInferior - 8, { width: larguraUtil, align: 'right', lineBreak: false });
+      .text(`GFERRO · Programação de ${rotulo} · página ${i + 1} de ${paginas.count}`, x, doc.page.height - margemInferior - 8, { width: larguraUtil, align: 'right', lineBreak: false });
     doc.page.margins.bottom = margemInferior;
   }
 }

@@ -39,25 +39,42 @@ export async function lerProgramacaoDoMes(mes: string): Promise<ProgramacaoDoMes
   return chamarServico(`/api/programacao?mes=${mes}`);
 }
 
-/** O dia escolhido para o relatório, com a semana dele. A semana pertence ao mês da segunda-feira. */
-export async function lerDiaDaProgramacao(data: string) {
-  const invalida = () => Object.assign(new Error('Escolha uma data válida.'), { status: 400 });
+/** Mês da semana de uma data (a semana pertence ao mês da segunda-feira). */
+function mesDaSemana(data: string): string {
+  const invalida = () => Object.assign(new Error('Escolha datas válidas.'), { status: 400 });
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw invalida();
   const segunda = new Date(`${data}T12:00:00Z`);
   if (Number.isNaN(segunda.getTime()) || segunda.toISOString().slice(0, 10) !== data) throw invalida();
   segunda.setUTCDate(segunda.getUTCDate() - ((segunda.getUTCDay() + 6) % 7));
-  const mes = segunda.toISOString().slice(0, 7);
-  const dataBr = data.split('-').reverse().join('/');
+  return segunda.toISOString().slice(0, 7);
+}
+
+const proximoMes = (mes: string) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 1)).toISOString().slice(0, 7);
+
+/** Os dias com produção entre `inicio` e `fim`, cada um com a sua semana, para o relatório. */
+export async function lerPeriodoDaProgramacao(inicio: string, fim: string) {
+  const mesDe = mesDaSemana(inicio);
+  const mesAte = mesDaSemana(fim);
+  if (inicio > fim) throw Object.assign(new Error('A data inicial é depois da final.'), { status: 400 });
+  const br = (data: string) => data.split('-').reverse().join('/');
+  const periodo = inicio === fim ? `em ${br(inicio)}` : `de ${br(inicio)} a ${br(fim)}`;
   const mesAtual = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
-  if (mes < mesAtual) {
-    throw Object.assign(new Error(`${dataBr} é de uma semana de mês já encerrado: o relatório sai das semanas do mês atual em diante.`), { status: 400 });
+  if (mesAte < mesAtual) {
+    throw Object.assign(new Error('Essas datas são de semanas de meses já encerrados: o relatório sai das semanas do mês atual em diante.'), { status: 400 });
   }
-  const programacao = await lerProgramacaoDoMes(mes);
-  for (const semana of programacao.semanas) {
-    const dia = semana.dias.find((d) => d.dia === data);
-    if (dia?.pedidos.length) return { programacao, semana, dia };
+  const meses: string[] = [];
+  for (let mes = mesDe < mesAtual ? mesAtual : mesDe; mes <= mesAte; mes = proximoMes(mes)) {
+    if (meses.push(mes) > 3) throw Object.assign(new Error('A programação vai até 2 meses à frente.'), { status: 400 });
   }
-  throw Object.assign(new Error(`Não há produção programada em ${dataBr} (fim de semana, feriado, dia vazio ou semana encerrada sem gravar).`), { status: 404 });
+  const itens = (await Promise.all(meses.map(lerProgramacaoDoMes)))
+    .flatMap((programacao) => programacao.semanas.flatMap((semana) => semana.dias.map((dia) => ({ programacao, semana, dia }))))
+    .filter(({ dia }) => dia.dia >= inicio && dia.dia <= fim && dia.pedidos.length > 0)
+    .sort((a, b) => a.dia.dia.localeCompare(b.dia.dia));
+  if (!itens.length) {
+    throw Object.assign(new Error(`Não há produção programada ${periodo} (fim de semana, feriado, dia vazio ou semana encerrada sem gravar).`), { status: 404 });
+  }
+  const aviso = mesDe < mesAtual ? 'Dias de semanas de meses já encerrados não entram neste relatório.' : '';
+  return { itens, inicio, fim, aviso };
 }
 
 /** Grava a semana como o PCP montou: dias = { "AAAA-MM-DD": [número do pedido, ...] }. */

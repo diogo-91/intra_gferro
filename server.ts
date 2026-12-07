@@ -10,8 +10,8 @@ import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
 import { getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
-import { descartarSemana, gravarRegras, gravarSemana, lerDiaDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
-import { gerarPdfProgramacaoDia } from './pdfProgramacaoDia';
+import { descartarSemana, gravarRegras, gravarSemana, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
+import { gerarPdfProgramacao } from './pdfProgramacao';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
 import { gerarPdfResumoVendas } from './pdfResumoVendas';
 import { gerarPdfRelatorioFinanceiro } from './pdfRelatorioFinanceiro';
@@ -960,15 +960,16 @@ Contexto da GFERRO:
     }
   });
 
-  // Relatório completo (PDF) do dia escolhido.
+  // Relatório completo (PDF) do período escolhido.
   app.get('/api/dashboard/programacao/relatorio/pdf', async (req, res) => {
     try {
-      const dados = await lerDiaDaProgramacao(String(req.query.data ?? ''));
+      const dados = await lerPeriodoDaProgramacao(String(req.query.inicio ?? ''), String(req.query.fim ?? ''));
       const doc = new PDFDocument({ margin: 32, size: 'A4', layout: 'landscape', bufferPages: true });
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="programacao-${dados.dia.dia}.pdf"`);
+      const nome = dados.inicio === dados.fim ? dados.inicio : `${dados.inicio}-a-${dados.fim}`;
+      res.setHeader('Content-Disposition', `attachment; filename="programacao-${nome}.pdf"`);
       doc.pipe(res);
-      gerarPdfProgramacaoDia(doc, dados);
+      gerarPdfProgramacao(doc, dados);
       doc.end();
     } catch (error: any) {
       console.error('Erro ao gerar o relatório da programação:', error?.message ?? error);
