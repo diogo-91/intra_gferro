@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, CheckCircle2, Clock, Download, Filter, List, ListChecks, Loader2, MoreHorizontal, Paperclip, Plus, RefreshCw, RotateCcw, Search, Trash2, Users, X } from 'lucide-react';
+import { AlertTriangle, Banknote, Check, CheckCircle2, Clock, Download, Filter, List, ListChecks, Loader2, MoreHorizontal, Paperclip, Plus, RefreshCw, RotateCcw, Search, Trash2, Users, X } from 'lucide-react';
 import { formatDataIsoParaBr } from '../utils/format';
-import { AcoesDevolucao, lerComoBase64, prepararImagem, type EtapaResumo } from './AcoesDevolucao';
+import { AcoesDevolucao, lerComoBase64, prepararImagem, resumoDe, QUEM_DEVOLVE, type AcoesDados, type EtapaResumo, type ResumoAcoes } from './AcoesDevolucao';
 
-type Aba = 'urgentes' | 'devolucoes' | 'defeitos' | 'convertidos';
-type AbaDoPcp = Exclude<Aba, 'convertidos'>;
+type Aba = 'urgentes' | 'devolucoes' | 'financeiro' | 'defeitos' | 'convertidos';
+type AbaDoPcp = Exclude<Aba, 'financeiro' | 'convertidos'>;
 type StatusRegistro = 'NAO_REALIZADA' | 'REALIZADA' | 'PERDIDO';
 type Icone = React.FC<{ className?: string }>;
 
@@ -32,8 +32,8 @@ interface TabelaDef {
   vazio: string;
   vazioSub: string;
   campos: CampoDef[];
-  /** Filtro de data da lista: 'futura' (vencidas/hoje/próximos 7 dias/sem data) ou 'cadastro' (hoje/7/30 dias). */
-  data: { campo: string; rotulo: string; tipo: 'futura' | 'cadastro' };
+  /** Filtro de data da lista: 'futura' (prazo combinado), 'cadastro' (quando foi registrado) ou 'devolucao' (quando o dinheiro voltou). */
+  data: { campo: string; rotulo: string; tipo: 'futura' | 'cadastro' | 'devolucao' };
 }
 
 // As três tabelas do PCP. Os registros ficam no PCP: esta tela é a mesma lista, em outro lugar.
@@ -49,7 +49,7 @@ const TABELAS_DO_PCP: Record<AbaDoPcp, TabelaDef> = {
   devolucoes: {
     aba: 'Pedidos de Devolução', icone: RotateCcw, cor: 'verde',
     cardTitulo: 'Cadastrar nova devolução', cardSub: 'Forma de pagamento e valor vêm do pedido de venda do Nomus.',
-    listaTitulo: 'Pedidos de devolução', listaSub: 'Pedidos devolvidos e o valor a devolver.',
+    listaTitulo: 'Pedidos de devolução', listaSub: 'Em atendimento. Quando o cliente quer cancelar mesmo, o pedido vai para Devolução Financeiro.',
     vazio: 'Nenhuma devolução cadastrada.', vazioSub: 'Não há devoluções para exibir no momento.',
     campos: [
       TELEFONE,
@@ -76,9 +76,20 @@ const TABELAS_DO_PCP: Record<AbaDoPcp, TabelaDef> = {
   },
 };
 
-// "Pedidos Convertidos": as devoluções que chegaram ao status Realizada (a aba é feita dos mesmos registros).
+// "Devolução Financeiro" e "Pedidos Convertidos" são feitas dos mesmos registros das devoluções: a primeira com os
+// clientes que querem cancelar mesmo (etapa 4), a segunda com as que chegaram ao status Realizada.
 const TABELAS: Record<Aba, TabelaDef> = {
-  ...TABELAS_DO_PCP,
+  urgentes: TABELAS_DO_PCP.urgentes,
+  devolucoes: TABELAS_DO_PCP.devolucoes,
+  financeiro: {
+    ...TABELAS_DO_PCP.devolucoes,
+    aba: 'Devolução Financeiro', icone: Banknote,
+    listaTitulo: 'Devolução financeiro', listaSub: 'Clientes que querem cancelar mesmo: o dinheiro a devolver.',
+    vazio: 'Nenhuma devolução para o financeiro.', vazioSub: 'Entram aqui os pedidos com a etapa 4 marcada como "Cliente quer cancelar mesmo".',
+    campos: TABELAS_DO_PCP.devolucoes.campos.filter((c) => c.tipo !== 'status'),
+    data: { campo: 'finData', rotulo: 'Data da devolução', tipo: 'devolucao' },
+  },
+  defeitos: TABELAS_DO_PCP.defeitos,
   convertidos: {
     ...TABELAS_DO_PCP.devolucoes,
     aba: 'Pedidos Convertidos', icone: CheckCircle2, cor: 'verde',
@@ -113,10 +124,10 @@ interface Filtro { q: string; de: string; ate: string; status: 'pendentes' | 're
 interface PedidoEncontrado { numero: number; cliente: string; origem: 'pcp' | 'nomus' }
 interface PedidoEscolhido { numero: number; cliente: string; carregando: boolean; aviso: string; prazoEntrega: string | null; preenchido: boolean; valor: number | null; valorTotal: number | null }
 
-const VAZIO: Dados = { urgentes: [], devolucoes: [], defeitos: [], convertidos: [] };
 type RespostaPcp = Record<AbaDoPcp, Registro[]>;
+const SEM_REGISTROS: RespostaPcp = { urgentes: [], devolucoes: [], defeitos: [] };
 const ERRO_RESPOSTA_INVALIDA = 'O servidor não respondeu como esperado. Atualize a página; se continuar, o servidor ainda não foi atualizado com esta funcionalidade.';
-const filtroInicial = (aba?: Aba): Filtro => ({ q: '', de: '', ate: '', status: aba === 'convertidos' ? 'todas' : 'pendentes', ordem: 'recentes' });
+const filtroInicial = (aba?: Aba): Filtro => ({ q: '', de: '', ate: '', status: aba === 'convertidos' || aba === 'financeiro' ? 'todas' : 'pendentes', ordem: 'recentes' });
 
 async function chamar<T = any>(url: string, init?: RequestInit): Promise<T> {
   const resposta = await fetch(url, init && init.body ? { ...init, headers: { 'Content-Type': 'application/json' } } : init);
@@ -128,21 +139,34 @@ async function chamar<T = any>(url: string, init?: RequestInit): Promise<T> {
 
 const statusDe = (registro: Registro): StatusRegistro => (registro.status === 'REALIZADA' ? 'REALIZADA' : registro.status === 'PERDIDO' ? 'PERDIDO' : 'NAO_REALIZADA');
 
-/** Devoluções (e a aba Convertidos, que é feita delas) têm o status Perdido a mais. */
-const ehDevolucao = (aba: Aba) => aba === 'devolucoes' || aba === 'convertidos';
-const rota = (aba: Aba): AbaDoPcp => (aba === 'convertidos' ? 'devolucoes' : aba);
+/** Devoluções (e as abas feitas delas: Financeiro e Convertidos) têm o status Perdido a mais. */
+const ehDevolucao = (aba: Aba) => aba === 'devolucoes' || aba === 'financeiro' || aba === 'convertidos';
+const rota = (aba: Aba): AbaDoPcp => (aba === 'financeiro' || aba === 'convertidos' ? 'devolucoes' : aba);
 const opcoesStatus = (aba: Aba, atual: StatusRegistro) => (Object.keys(NOMES_STATUS) as StatusRegistro[]).filter((v) => v !== 'PERDIDO' || ehDevolucao(aba) || atual === 'PERDIDO');
-const montar = (r: RespostaPcp): Dados => ({ urgentes: r.urgentes, devolucoes: r.devolucoes, defeitos: r.defeitos, convertidos: r.devolucoes.filter((d) => d.status === 'REALIZADA') });
+/** Cliente quer cancelar mesmo (etapa 4): sai de Pedidos de Devolução (e de Convertidos) e vai para Devolução Financeiro. */
+const cancelada = (r: Registro) => r.decisao === 'CANCELAR';
+/** O dinheiro já foi devolvido (etapa 5)? */
+const devolvida = (r: Registro) => r.finRealizada === 'SIM';
+const montar = (r: RespostaPcp): Dados => {
+  const emAtendimento = r.devolucoes.filter((d) => !cancelada(d));
+  return { urgentes: r.urgentes, devolucoes: emAtendimento, financeiro: r.devolucoes.filter(cancelada), defeitos: r.defeitos, convertidos: emAtendimento.filter((d) => d.status === 'REALIZADA') };
+};
 
 /** O registro aparece na lista com este filtro? (Perdido só aparece quando pedido de propósito.) */
 function passaNoFiltro(r: Registro, aba: Aba, f: Filtro): boolean {
-  const st = statusDe(r);
-  if (f.status === 'pendentes' && st !== 'NAO_REALIZADA') return false;
-  if (f.status === 'realizadas' && st !== 'REALIZADA') return false;
-  if (f.status === 'perdidas' && st !== 'PERDIDO') return false;
-  if (f.status === 'todas' && st === 'PERDIDO') return false;
+  if (aba === 'financeiro') {
+    // Aqui o filtro é sobre o dinheiro: todas as canceladas aparecem, qualquer que seja o status do registro.
+    if (f.status === 'pendentes' && devolvida(r)) return false;
+    if (f.status === 'realizadas' && !devolvida(r)) return false;
+  } else {
+    const st = statusDe(r);
+    if (f.status === 'pendentes' && st !== 'NAO_REALIZADA') return false;
+    if (f.status === 'realizadas' && st !== 'REALIZADA') return false;
+    if (f.status === 'perdidas' && st !== 'PERDIDO') return false;
+    if (f.status === 'todas' && st === 'PERDIDO') return false;
+  }
   const q = f.q.trim().toLowerCase();
-  if (q && ![r.numeroPedido, r.cliente, r.telefone, r.causa, r.motorista, r.acao, r.formaPagamento].join(' ').toLowerCase().includes(q)) return false;
+  if (q && ![r.numeroPedido, r.cliente, r.telefone, r.causa, r.motorista, r.acao, r.formaPagamento, r.finQuem].join(' ').toLowerCase().includes(q)) return false;
   if (f.de || f.ate) {
     const t = TABELAS[aba];
     const bruto = r[t.data.campo];
@@ -165,29 +189,41 @@ const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America
 const quando = (iso?: string) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
 /** Colunas extras de cada fila (depois de Pedido e Cliente, antes de Status). */
-type ColunaFila = { k: string; rot: string; tipo?: 'data' | 'brl' | 'etapas' };
+type ColunaFila = { k: string; rot: string; tipo?: 'data' | 'brl' | 'etapas' | 'finRealizada' | 'finData' | 'finQuem' };
 const COLUNAS_DO_PCP: Record<AbaDoPcp, ColunaFila[]> = {
   urgentes: [{ k: 'dataEntregaCombinada', rot: 'Data de entrega', tipo: 'data' }],
   devolucoes: [{ k: 'formaPagamento', rot: 'Forma de pagamento' }, { k: 'valor', rot: 'Valor (R$)', tipo: 'brl' }, { k: 'etapas', rot: 'Etapas', tipo: 'etapas' }],
   defeitos: [{ k: 'causa', rot: 'Causa' }, { k: 'motorista', rot: 'Motorista' }, { k: 'prazoAcao', rot: 'Prazo da ação', tipo: 'data' }],
 };
-const COLUNAS: Record<Aba, ColunaFila[]> = { ...COLUNAS_DO_PCP, convertidos: COLUNAS_DO_PCP.devolucoes };
+const COLUNAS: Record<Aba, ColunaFila[]> = {
+  ...COLUNAS_DO_PCP,
+  financeiro: [
+    { k: 'valor', rot: 'Valor (R$)', tipo: 'brl' },
+    { k: 'finRealizada', rot: 'Devolução realizada', tipo: 'finRealizada' },
+    { k: 'finData', rot: 'Data da devolução', tipo: 'finData' },
+    { k: 'finQuem', rot: 'Quem fez', tipo: 'finQuem' },
+    { k: 'formaPagamento', rot: 'Forma de pagamento' },
+    { k: 'etapas', rot: 'Etapas', tipo: 'etapas' },
+  ],
+  convertidos: COLUNAS_DO_PCP.devolucoes,
+};
 
 const classeStatus = (status: StatusRegistro) => (status === 'REALIZADA' ? 'bg-emerald-50 text-emerald-700' : status === 'PERDIDO' ? 'bg-slate-200 text-slate-600' : 'bg-yellow-100 text-neutral-800');
 
 export const PedidosProblematicos: React.FC = () => {
   const [aba, setAba] = useState<Aba>('urgentes');
-  const [dados, setDados] = useState<Dados>(VAZIO);
+  const [registros, setRegistros] = useState<RespostaPcp>(SEM_REGISTROS); // o que o PCP mandou; as abas saem daqui
+  const dados = montar(registros);
   const [carregando, setCarregando] = useState(true);
   const [erroGeral, setErroGeral] = useState('');
   const [aviso, setAviso] = useState('');
-  const [filtros, setFiltros] = useState<Record<Aba, Filtro>>({ urgentes: filtroInicial(), devolucoes: filtroInicial(), defeitos: filtroInicial(), convertidos: filtroInicial('convertidos') });
+  const [filtros, setFiltros] = useState<Record<Aba, Filtro>>({ urgentes: filtroInicial(), devolucoes: filtroInicial(), financeiro: filtroInicial('financeiro'), defeitos: filtroInicial(), convertidos: filtroInicial('convertidos') });
   const [desfazer, setDesfazer] = useState<{ aba: Aba; id: number; numero: number; mensagem: string; anterior: StatusRegistro } | null>(null);
   const [menuAberto, setMenuAberto] = useState(false);
   const [atualizadoEm, setAtualizadoEm] = useState<Date | null>(null);
   const [semConexao, setSemConexao] = useState(false);
   const [atualizando, setAtualizando] = useState(false);
-  const [selecionados, setSelecionados] = useState<Record<Aba, number | null>>({ urgentes: null, devolucoes: null, defeitos: null, convertidos: null }); // registro aberto no painel da direita
+  const [selecionados, setSelecionados] = useState<Record<Aba, number | null>>({ urgentes: null, devolucoes: null, financeiro: null, defeitos: null, convertidos: null }); // registro aberto no painel da direita
   const [acoesDe, setAcoesDe] = useState<number | null>(null); // devolução cujas Ações estão abertas
   const [escolhaAberta, setEscolhaAberta] = useState(false);
   const [escolhaQ, setEscolhaQ] = useState('');
@@ -210,7 +246,7 @@ export const PedidosProblematicos: React.FC = () => {
   const campoBusca = useRef<HTMLInputElement>(null);
   const valoresRef = useRef<Record<string, string>>({});
   const auto = useRef({ forma: '', valor: '', telefone: '' }); // o que o formulário preencheu sozinho (para trocar ao escolher outro pedido)
-  const dadosNaTela = useRef<Dados>(VAZIO);
+  const dadosNaTela = useRef<Dados>(montar(SEM_REGISTROS));
   dadosNaTela.current = dados;
 
   valoresRef.current = valores;
@@ -218,7 +254,7 @@ export const PedidosProblematicos: React.FC = () => {
   const filtro = filtros[aba];
   const hoje = hojeSP();
 
-  const guardar = (resposta: RespostaPcp) => setDados(montar(resposta));
+  const guardar = (resposta: RespostaPcp) => setRegistros(resposta);
   const respostaValida = (r: any): r is RespostaPcp => Array.isArray(r?.urgentes) && Array.isArray(r?.devolucoes) && Array.isArray(r?.defeitos);
 
   const carregar = useCallback(async (manual = false) => {
@@ -226,7 +262,7 @@ export const PedidosProblematicos: React.FC = () => {
     try {
       const resposta = await chamar<RespostaPcp>('/api/problematicos');
       if (!respostaValida(resposta)) throw new Error(ERRO_RESPOSTA_INVALIDA);
-      setDados(montar(resposta));
+      setRegistros(resposta);
       setErroGeral('');
       setSemConexao(false);
       setAtualizadoEm(new Date());
@@ -256,7 +292,7 @@ export const PedidosProblematicos: React.FC = () => {
       const novos = montar(resposta);
       const mudou = JSON.stringify(novos) !== JSON.stringify(dadosNaTela.current);
       if (!mudou || digitando || emGravacao.current.size > 0) return;
-      setDados(novos);
+      setRegistros(resposta);
     } catch {
       setSemConexao(true); // mantém o que já está na tela e tenta de novo no próximo ciclo
     }
@@ -284,16 +320,16 @@ export const PedidosProblematicos: React.FC = () => {
   const feitas = todos.filter((r) => statusDe(r) === 'REALIZADA').length;
   const perdidas = todos.filter((r) => statusDe(r) === 'PERDIDO').length;
   const abertas = todos.length - feitas - perdidas;
-  const pendentesDe = (chave: Aba) => (chave === 'convertidos' ? dados.convertidos.length : dados[chave].filter((r) => statusDe(r) === 'NAO_REALIZADA').length);
+  const pendentesDe = (chave: Aba) => (chave === 'convertidos' ? dados.convertidos.length
+    : dados[chave].filter((r) => (chave === 'financeiro' ? !devolvida(r) : statusDe(r) === 'NAO_REALIZADA')).length);
 
   const mudarFiltro = (parcial: Partial<Filtro>) => setFiltros((atual) => ({ ...atual, [aba]: { ...atual[aba], ...parcial } }));
   const escolherRegistro = (id: number) => setSelecionados((atual) => ({ ...atual, [aba]: id }));
-  const atualizouEtapas = useCallback((id: number, etapas: EtapaResumo[], etapasFeitas: number) => {
-    const atualizar = (lista: Registro[]) => lista.map((r) => (r.id === id ? { ...r, etapas, etapasFeitas } : r));
-    setDados((atual) => ({ ...atual, devolucoes: atualizar(atual.devolucoes), convertidos: atualizar(atual.convertidos) }));
+  const atualizarDevolucao = useCallback((id: number, parte: Partial<ResumoAcoes>) => {
+    setRegistros((atual) => ({ ...atual, devolucoes: atual.devolucoes.map((r) => (r.id === id ? { ...r, ...parte } : r)) }));
   }, []);
   const abrirAcoes = (id: number) => { setEscolhaAberta(false); setAcoesDe(id); };
-  const devolucaoAberta = acoesDe === null ? null : dados.devolucoes.find((r) => r.id === acoesDe) ?? null;
+  const devolucaoAberta = acoesDe === null ? null : registros.devolucoes.find((r) => r.id === acoesDe) ?? null;
 
   // ---- modal de cadastro ----
 
@@ -495,6 +531,25 @@ export const PedidosProblematicos: React.FC = () => {
     }
   };
 
+  /** Devolução realizada, data e quem fez, direto na tabela (é a etapa 5 das Ações). */
+  const salvarFinanceiro = async (registro: Registro, corpo: { finRealizada?: string; finData?: string | null; finQuem?: string }) => {
+    const chave = `fin:${registro.id}:${JSON.stringify(corpo)}`;
+    if (emGravacao.current.has(chave)) return;
+    emGravacao.current.add(chave);
+    // Mostra a escolha na hora; sem "Sim", a data e quem fez deixam de valer.
+    atualizarDevolucao(registro.id, { ...corpo, ...(corpo.finRealizada !== undefined && corpo.finRealizada !== 'SIM' ? { finData: null, finQuem: '' } : {}) });
+    try {
+      const novo = await chamar<AcoesDados>(`/api/problematicos/devolucoes/${registro.id}/acoes`, { method: 'PUT', body: JSON.stringify(corpo) });
+      atualizarDevolucao(registro.id, resumoDe(novo));
+      setErroGeral('');
+    } catch (e: any) {
+      setErroGeral(e.message);
+      carregar(); // volta o que estava gravado
+    } finally {
+      emGravacao.current.delete(chave);
+    }
+  };
+
   const desfazerRealizada = async () => {
     if (!desfazer) return;
     const { aba: abaDoRegistro, id, anterior } = desfazer;
@@ -530,10 +585,12 @@ export const PedidosProblematicos: React.FC = () => {
       if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // não deixa o Excel tratar texto como fórmula
       return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const cabecalho = ['Número do pedido', 'Cliente', ...def.campos.map((c) => c.rotulo)];
-    const linhas = lista.map((r) => [r.numeroPedido, r.cliente, ...def.campos.map((c) => celula(c, r))].map(escapar).join(';'));
+    const doFinanceiro = aba === 'financeiro';
+    const cabecalho = ['Número do pedido', 'Cliente', ...def.campos.map((c) => c.rotulo), ...(doFinanceiro ? ['Devolução realizada', 'Data da devolução', 'Quem fez'] : [])];
+    const financeiro = (r: Registro) => (doFinanceiro ? [devolvida(r) ? 'Sim' : r.finRealizada === 'NAO' ? 'Não' : '', r.finData ? formatDataIsoParaBr(String(r.finData)) : '', r.finQuem ?? ''] : []);
+    const linhas = lista.map((r) => [r.numeroPedido, r.cliente, ...def.campos.map((c) => celula(c, r)), ...financeiro(r)].map(escapar).join(';'));
     const url = URL.createObjectURL(new Blob(['﻿' + [cabecalho.join(';'), ...linhas].join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }));
-    const link = Object.assign(document.createElement('a'), { href: url, download: `${aba}-${hoje}.csv` });
+    const link = Object.assign(document.createElement('a'), { href: url, download: `${doFinanceiro ? 'devolucao-financeiro' : aba}-${hoje}.csv` });
     document.body.append(link);
     link.click();
     link.remove();
@@ -571,7 +628,8 @@ export const PedidosProblematicos: React.FC = () => {
   const cartao = 'rounded-2xl border border-neutral-200 bg-white shadow-sm';
   const celulaCabecalho = 'sticky top-0 z-[1] border-b border-neutral-100 bg-neutral-50 px-2 py-2.5 text-left text-[11px] font-extrabold text-neutral-600';
   const colunas = COLUNAS[aba];
-  const periodo = def.data.tipo === 'cadastro' ? 'do cadastro' : def.data.rotulo === 'Data de entrega' ? 'da data de entrega' : 'do prazo da ação';
+  const periodo = def.data.tipo === 'cadastro' ? 'do cadastro' : def.data.tipo === 'devolucao' ? 'da devolução' : def.data.rotulo === 'Data de entrega' ? 'da data de entrega' : 'do prazo da ação';
+  const entradaCelula = 'h-[30px] cursor-pointer rounded-[10px] border border-neutral-200 bg-white px-1.5 text-[11.5px] font-bold text-neutral-800 focus:border-yellow-400 focus:outline-none disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:text-slate-400';
   const celulaDaFila = (c: ColunaFila, r: Registro): React.ReactNode => {
     if (c.tipo === 'etapas') {
       const etapas = r.etapas || [];
@@ -582,6 +640,40 @@ export const PedidosProblematicos: React.FC = () => {
         </button>
       );
     }
+    if (c.tipo === 'finRealizada') return (
+      <select value={String(r.finRealizada || '')} aria-label={`Devolução realizada do pedido ${r.numeroPedido}`} onChange={(e) => void salvarFinanceiro(r, { finRealizada: e.target.value })} className={`${entradaCelula} min-w-[66px] ${devolvida(r) ? '!border-transparent !bg-emerald-50 !text-emerald-700' : '!bg-yellow-100'}`}>
+        <option value="">—</option>
+        <option value="SIM">Sim</option>
+        <option value="NAO">Não</option>
+      </select>
+    );
+    if (c.tipo === 'finData') {
+      const data = String(r.finData || '');
+      return (
+        <input
+          key={`${r.id}-finData-${data}`}
+          type="date"
+          min="2000-01-01"
+          max="2100-12-31"
+          defaultValue={data}
+          disabled={!devolvida(r)}
+          title={devolvida(r) ? undefined : 'Marque "Sim" em Devolução realizada para informar a data'}
+          aria-label={`Data da devolução do pedido ${r.numeroPedido}`}
+          onChange={(e) => {
+            const nova = e.target.value;
+            if (nova && !/^(20\d\d)-\d\d-\d\d$/.test(nova)) return; // ano ainda sendo digitado
+            if (nova !== data) void salvarFinanceiro(r, { finData: nova || null });
+          }}
+          className={`${entradaCelula} w-[122px]`}
+        />
+      );
+    }
+    if (c.tipo === 'finQuem') return (
+      <select value={String(r.finQuem || '')} disabled={!devolvida(r)} title={devolvida(r) ? undefined : 'Marque "Sim" em Devolução realizada para informar quem fez'} aria-label={`Quem fez a devolução do pedido ${r.numeroPedido}`} onChange={(e) => void salvarFinanceiro(r, { finQuem: e.target.value })} className={`${entradaCelula} min-w-[72px]`}>
+        <option value="">—</option>
+        {QUEM_DEVOLVE.map((nome) => <option key={nome} value={nome}>{nome}</option>)}
+      </select>
+    );
     const v = r[c.k];
     if (c.tipo === 'data') {
       const atraso = !!v && String(v) < hoje && statusDe(r) !== 'REALIZADA' && def.data.tipo === 'futura';
@@ -680,7 +772,16 @@ export const PedidosProblematicos: React.FC = () => {
               <input type="date" value={filtro.ate} onChange={(e) => mudarFiltro({ ate: e.target.value })} aria-label="Data final" className={`${entradaFiltro} min-w-0 px-1.5 !text-[11px]`} />
             </div>
           </div>
-          {aba !== 'convertidos' && (<>
+          {aba === 'financeiro' && (
+            <div className="text-[11.5px] font-bold text-slate-500">Devolução realizada
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {([['todas', 'Todas', todos.length], ['pendentes', 'A devolver', todos.filter((r) => !devolvida(r)).length], ['realizadas', 'Realizadas', todos.filter(devolvida).length]] as Array<[Filtro['status'], string, number]>).map(([valor, nome, n]) => (
+                  <button key={valor} type="button" onClick={() => mudarFiltro({ status: valor })} className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${filtro.status === valor ? 'border-yellow-400 bg-yellow-300 text-neutral-900' : 'border-neutral-200 bg-white text-slate-600 hover:border-yellow-400'}`}>{nome} ({n})</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {aba !== 'convertidos' && aba !== 'financeiro' && (<>
           <label className="mb-3.5 block text-[11.5px] font-bold text-slate-500">Status
             <select value={filtro.status} onChange={(e) => mudarFiltro({ status: e.target.value as Filtro['status'] })} className={`${entradaFiltro} mt-1.5 block w-full cursor-pointer px-2`}>
               <option value="pendentes">Não realizadas</option>
@@ -716,7 +817,7 @@ export const PedidosProblematicos: React.FC = () => {
               <label className="inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] text-slate-500">Ordenar por
                 <select value={filtro.ordem} onChange={(e) => mudarFiltro({ ordem: e.target.value as Filtro['ordem'] })} aria-label="Ordenar" className={`${entradaFiltro} h-8 cursor-pointer px-2`}>
                   <option value="recentes">Mais recentes</option>
-                  <option value="data">{def.data.tipo === 'futura' ? `${def.data.rotulo} (mais próxima)` : 'Data do cadastro (mais antiga)'}</option>
+                  <option value="data">{def.data.tipo === 'futura' ? `${def.data.rotulo} (mais próxima)` : def.data.tipo === 'devolucao' ? 'Data da devolução (mais antiga)' : 'Data do cadastro (mais antiga)'}</option>
                   <option value="pedido">Número do pedido</option>
                 </select>
               </label>
@@ -740,7 +841,7 @@ export const PedidosProblematicos: React.FC = () => {
                   <ListChecks className="h-[15px] w-[15px]" aria-hidden="true" /> Ações
                 </button>
               )}
-              {aba !== 'convertidos' && (
+              {aba !== 'convertidos' && aba !== 'financeiro' && (
                 <button type="button" onClick={abrirModal} className={botaoAmarelo}>
                   <Plus className="h-4 w-4" aria-hidden="true" /> Adicionar
                 </button>
@@ -766,7 +867,7 @@ export const PedidosProblematicos: React.FC = () => {
                       <th scope="col" className={celulaCabecalho}>Pedido</th>
                       <th scope="col" className={celulaCabecalho}>Cliente</th>
                       {colunas.map((c) => <th key={c.k} scope="col" className={`${celulaCabecalho} whitespace-nowrap`}>{c.rot}</th>)}
-                      <th scope="col" className={celulaCabecalho}>Status</th>
+                      {aba !== 'financeiro' && <th scope="col" className={celulaCabecalho}>Status</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -786,17 +887,19 @@ export const PedidosProblematicos: React.FC = () => {
                           <td className={`border-b border-neutral-100 px-2 py-2 ${fundo}`}><b className="text-neutral-900">{registro.numeroPedido}</b>{(registro.anexos ?? []).length > 0 && <span className="ml-1.5 inline-flex items-center gap-0.5 align-middle text-[10px] font-extrabold text-yellow-800" title={`${registro.anexos?.length} anexo(s)`}><Paperclip className="h-[11px] w-[11px]" aria-hidden="true" />{registro.anexos?.length}</span>}</td>
                           <td className={`max-w-[130px] min-w-[90px] border-b border-neutral-100 px-2 py-2 text-neutral-700 ${fundo}`}>{registro.cliente || '—'}{registro.telefone && <span className="block text-[10.5px] text-slate-400">{registro.telefone}</span>}</td>
                           {colunas.map((c) => <td key={c.k} className={`border-b border-neutral-100 px-2 py-2 ${fundo}`}>{celulaDaFila(c, registro)}</td>)}
-                          <td className={`border-b border-neutral-100 px-2 py-2 ${fundo}`}>
-                            <select
-                              key={`${registro.id}-status-${statusDe(registro)}`}
-                              defaultValue={statusDe(registro)}
-                              aria-label={`Status do pedido ${registro.numeroPedido}`}
-                              onChange={(e) => salvarCampo(registro, STATUS, e.target.value)}
-                              className={`h-[30px] min-w-[108px] cursor-pointer rounded-[10px] border border-transparent px-1.5 text-[11.5px] font-bold focus:border-yellow-400 focus:outline-none ${classeStatus(statusDe(registro))}`}
-                            >
-                              {opcoesStatus(aba, statusDe(registro)).map((v) => <option key={v} value={v}>{NOMES_STATUS[v]}</option>)}
-                            </select>
-                          </td>
+                          {aba !== 'financeiro' && (
+                            <td className={`border-b border-neutral-100 px-2 py-2 ${fundo}`}>
+                              <select
+                                key={`${registro.id}-status-${statusDe(registro)}`}
+                                defaultValue={statusDe(registro)}
+                                aria-label={`Status do pedido ${registro.numeroPedido}`}
+                                onChange={(e) => salvarCampo(registro, STATUS, e.target.value)}
+                                className={`h-[30px] min-w-[108px] cursor-pointer rounded-[10px] border border-transparent px-1.5 text-[11.5px] font-bold focus:border-yellow-400 focus:outline-none ${classeStatus(statusDe(registro))}`}
+                              >
+                                {opcoesStatus(aba, statusDe(registro)).map((v) => <option key={v} value={v}>{NOMES_STATUS[v]}</option>)}
+                              </select>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -820,15 +923,19 @@ export const PedidosProblematicos: React.FC = () => {
             <div key={`${aba}-${registroAberto.id}`}>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h3 className="text-[17px] font-extrabold tracking-tight text-neutral-900">Pedido nº {registroAberto.numeroPedido}</h3>
-                <select
-                  key={`${registroAberto.id}-status-${statusDe(registroAberto)}`}
-                  defaultValue={statusDe(registroAberto)}
-                  aria-label={`Status do pedido ${registroAberto.numeroPedido}`}
-                  onChange={(e) => salvarCampo(registroAberto, STATUS, e.target.value)}
-                  className={`h-[30px] cursor-pointer rounded-[10px] border border-transparent px-1.5 text-[11.5px] font-bold focus:border-yellow-400 focus:outline-none ${classeStatus(statusDe(registroAberto))}`}
-                >
-                  {opcoesStatus(aba, statusDe(registroAberto)).map((v) => <option key={v} value={v}>{NOMES_STATUS[v]}</option>)}
-                </select>
+                {aba === 'financeiro' ? (
+                  <b className={`rounded-[10px] px-2.5 py-1.5 text-[11.5px] ${devolvida(registroAberto) ? 'bg-emerald-50 text-emerald-700' : 'bg-yellow-100 text-neutral-800'}`}>{devolvida(registroAberto) ? 'Devolvido' : 'A devolver'}</b>
+                ) : (
+                  <select
+                    key={`${registroAberto.id}-status-${statusDe(registroAberto)}`}
+                    defaultValue={statusDe(registroAberto)}
+                    aria-label={`Status do pedido ${registroAberto.numeroPedido}`}
+                    onChange={(e) => salvarCampo(registroAberto, STATUS, e.target.value)}
+                    className={`h-[30px] cursor-pointer rounded-[10px] border border-transparent px-1.5 text-[11.5px] font-bold focus:border-yellow-400 focus:outline-none ${classeStatus(statusDe(registroAberto))}`}
+                  >
+                    {opcoesStatus(aba, statusDe(registroAberto)).map((v) => <option key={v} value={v}>{NOMES_STATUS[v]}</option>)}
+                  </select>
+                )}
               </div>
               <div className="mb-3 grid grid-cols-2 gap-2.5 text-[11px] text-slate-400">
                 <div><span className="mb-0.5 block">Cliente</span><b className="text-[12.5px] font-bold text-slate-700">{registroAberto.cliente || '—'}</b></div>
@@ -1110,7 +1217,7 @@ export const PedidosProblematicos: React.FC = () => {
 
       {/* Ações da devolução: etapas do atendimento */}
       {devolucaoAberta && (
-        <AcoesDevolucao devolucao={{ id: devolucaoAberta.id, numeroPedido: devolucaoAberta.numeroPedido, cliente: devolucaoAberta.cliente }} onFechar={() => setAcoesDe(null)} onAtualizou={atualizouEtapas} />
+        <AcoesDevolucao devolucao={{ id: devolucaoAberta.id, numeroPedido: devolucaoAberta.numeroPedido, cliente: devolucaoAberta.cliente }} onFechar={() => setAcoesDe(null)} onAtualizou={atualizarDevolucao} />
       )}
     </div>
   );

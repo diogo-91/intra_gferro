@@ -10,11 +10,15 @@ export interface AcoesDados {
   vera: { conversa: string; prints: PrintInfo[] };
   dirceu: { conversa: string; prints: PrintInfo[] };
   decisao: '' | 'MANTEM' | 'CANCELAR';
-  financeiro: { realizada: '' | 'SIM' | 'NAO'; data: string | null };
+  financeiro: { realizada: '' | 'SIM' | 'NAO'; data: string | null; quem: string };
   feitas: number;
   datas: Record<'sac' | 'vera' | 'dirceu' | 'decisao' | 'financeiro', string | null>;
 }
 export interface EtapaResumo { chave?: string; nome: string; feita: boolean; detalhe: string; em: string | null }
+/** Quem pode fazer a devolução do dinheiro (o PCP aceita só estes nomes). */
+export const QUEM_DEVOLVE = ['Aline', 'Gabi'];
+/** O que a fila mostra de cada devolução e que muda quando as ações são gravadas. */
+export interface ResumoAcoes { etapas: EtapaResumo[]; etapasFeitas: number; decisao: string; finRealizada: string; finData: string | null; finQuem: string }
 
 type Etapa = 'sac' | 'vera' | 'dirceu' | 'decisao' | 'financeiro';
 type EtapaComPrint = 'sac' | 'vera' | 'dirceu';
@@ -40,8 +44,13 @@ export function etapasDe(d: AcoesDados, textos?: Textos): EtapaResumo[] {
     { nome: 'Vera', em: d.datas.vera, feita: feita('vera'), detalhe: rot(t.veraConversa, d.vera.prints.length) },
     { nome: 'Dirceu', em: d.datas.dirceu, feita: feita('dirceu'), detalhe: rot(t.dirceuConversa, d.dirceu.prints.length) },
     { nome: 'Decisão', em: d.datas.decisao, feita: feita('decisao'), detalhe: d.decisao === 'MANTEM' ? 'Mantém o pedido' : d.decisao === 'CANCELAR' ? 'Cliente quer cancelar' : '' },
-    { nome: 'Financeiro', em: d.datas.financeiro, feita: feita('financeiro'), detalhe: d.financeiro.realizada === 'SIM' ? `Devolução realizada${d.financeiro.data ? ` em ${dataBr(d.financeiro.data)}` : ''}` : d.financeiro.realizada === 'NAO' ? 'Devolução ainda não realizada' : '' },
+    { nome: 'Financeiro', em: d.datas.financeiro, feita: feita('financeiro'), detalhe: d.financeiro.realizada === 'SIM' ? `Devolução realizada${d.financeiro.data ? ` em ${dataBr(d.financeiro.data)}` : ''}${d.financeiro.quem ? ` por ${d.financeiro.quem}` : ''}` : d.financeiro.realizada === 'NAO' ? 'Devolução ainda não realizada' : '' },
   ];
+}
+
+export function resumoDe(d: AcoesDados, textos?: Textos): ResumoAcoes {
+  const etapas = etapasDe(d, textos);
+  return { etapas, etapasFeitas: etapas.filter((x) => x.feita).length, decisao: d.decisao, finRealizada: d.financeiro.realizada, finData: d.financeiro.data, finQuem: d.financeiro.quem || '' };
 }
 
 function etapaFeita(k: Etapa, d: AcoesDados, t: Textos): boolean {
@@ -93,8 +102,8 @@ async function chamar<T = any>(url: string, init?: RequestInit): Promise<T> {
 interface Props {
   devolucao: { id: number; numeroPedido: number; cliente: string };
   onFechar: () => void;
-  /** Avisa a tela que as etapas mudaram (a fila e o painel de detalhes se atualizam na hora). */
-  onAtualizou: (id: number, etapas: EtapaResumo[], feitas: number) => void;
+  /** Avisa a tela que as ações mudaram (a fila e o painel de detalhes se atualizam na hora). */
+  onAtualizou: (id: number, resumo: ResumoAcoes) => void;
 }
 
 const campoEntrada = 'mt-1 block w-full rounded-[10px] border border-neutral-200 bg-white px-2.5 py-2 text-[13px] font-medium text-neutral-800 outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-300/40';
@@ -116,10 +125,7 @@ export const AcoesDevolucao: React.FC<Props> = ({ devolucao, onFechar, onAtualiz
   dadosRef.current = dados;
   textosRef.current = textos;
 
-  const avisar = useCallback((d: AcoesDados) => {
-    const e = etapasDe(d, textosRef.current);
-    onAtualizou(id, e, e.filter((x) => x.feita).length);
-  }, [id, onAtualizou]);
+  const avisar = useCallback((d: AcoesDados) => onAtualizou(id, resumoDe(d, textosRef.current)), [id, onAtualizou]);
 
   useEffect(() => {
     let vivo = true;
@@ -172,11 +178,12 @@ export const AcoesDevolucao: React.FC<Props> = ({ devolucao, onFechar, onAtualiz
     temporizador.current = setTimeout(() => void salvar(), 900);
   };
 
-  const marcar = (campo: 'decisao' | 'finRealizada' | 'finData', valor: string | null) => {
+  const marcar = (campo: 'decisao' | 'finRealizada' | 'finData' | 'finQuem', valor: string | null) => {
     if (!dados) return;
     sujo.current.set(campo, valor);
     if (campo === 'decisao') setDados({ ...dados, decisao: valor as AcoesDados['decisao'] });
-    if (campo === 'finRealizada') setDados({ ...dados, financeiro: { realizada: valor as 'SIM' | 'NAO', data: valor === 'SIM' ? dados.financeiro.data : null } });
+    if (campo === 'finRealizada') setDados({ ...dados, financeiro: { realizada: valor as 'SIM' | 'NAO', data: valor === 'SIM' ? dados.financeiro.data : null, quem: valor === 'SIM' ? dados.financeiro.quem : '' } });
+    if (campo === 'finQuem') setDados({ ...dados, financeiro: { ...dados.financeiro, quem: valor || '' } });
     void salvar();
   };
 
@@ -314,6 +321,7 @@ export const AcoesDevolucao: React.FC<Props> = ({ devolucao, onFechar, onAtualiz
                       {opcao('decisao', 'MANTEM', 'Mantém o pedido', dados.decisao === 'MANTEM', () => marcar('decisao', 'MANTEM'))}
                       {opcao('decisao', 'CANCELAR', 'Cliente quer cancelar mesmo', dados.decisao === 'CANCELAR', () => marcar('decisao', 'CANCELAR'))}
                     </div>
+                    {dados.decisao === 'CANCELAR' && <p className="mt-2 text-[11.5px] text-slate-500">Este pedido fica na tabela <b>Devolução Financeiro</b>.</p>}
                   </div>
                 </section>
               )}
@@ -345,6 +353,13 @@ export const AcoesDevolucao: React.FC<Props> = ({ devolucao, onFechar, onAtualiz
                           className={`${campoEntrada} !w-auto min-w-[170px]`}
                         />
                       </label>
+                    )}
+                    {dados.financeiro.realizada === 'SIM' && (
+                      <div className="mt-2 text-[11.5px] font-bold text-slate-500">Quem fez a devolução?
+                        <div className="mt-1 flex flex-wrap gap-2" role="radiogroup" aria-label="Quem fez a devolução">
+                          {QUEM_DEVOLVE.map((nome) => opcao('finQuem', nome, nome, dados.financeiro.quem === nome, () => marcar('finQuem', nome)))}
+                        </div>
+                      </div>
                     )}
                   </div>
                 </section>
