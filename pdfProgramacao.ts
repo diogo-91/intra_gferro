@@ -1,6 +1,6 @@
 // Desenha o relatório completo da programação de produção num PDFDocument A4 deitado já criado (ver server.ts, GET
-// /api/dashboard/programacao/relatorio/pdf): com mais de um dia, um resumo do período (por dia, material e semanas) e
-// depois cada dia completo (pedidos, setores, material e cargas).
+// /api/dashboard/programacao/relatorio/pdf): com mais de um dia, um resumo do período (por dia, semanas, material total
+// e todos os recebíveis) e depois cada dia completo (pedidos, setores, material e cargas).
 
 import PDFDocument from 'pdfkit';
 import {
@@ -338,6 +338,26 @@ function desenharResumo(doc: PDFDoc, { itens, inicio, fim, aviso }: DadosDoRelat
     { titulo: 'Sem margem', largura: 160, direita: true },
   ], linhasDeMaterial(somarMateriais(dias.map((d) => d.materiaisComMargem)), somarMateriais(dias.map((d) => d.materiais))));
   doc.font('Helvetica').fontSize(7.5).fillColor(CINZA).text('Não desconta o estoque.', x, doc.y + 3);
+
+  // Todos os recebíveis do período numa lista só, pela data em que a carga sai.
+  const recebiveis = dias
+    .flatMap((d) => d.pedidos.filter((p) => p.aReceberNoDia > 0).map((p) => ({ d, p })))
+    .sort((a, b) => a.d.carrega.localeCompare(b.d.carrega) || a.p.numero - b.p.numero);
+  titulo(doc, `Recebíveis do período — ${recebiveis.length} pedidos com valor a receber na entrega`);
+  tabela(doc, [
+    { titulo: 'Carga sai em', largura: 90 },
+    { titulo: 'Produção', largura: 90 },
+    { titulo: 'Pedido', largura: 60 },
+    { titulo: 'Cliente', largura: 240 },
+    { titulo: 'Cidade', largura: 170 },
+    { titulo: 'A receber', largura: 100, direita: true },
+  ], [
+    ...recebiveis.map(({ d, p }): Linha => ({
+      celulas: [diaComNome(d.carrega), diaComNome(d.dia), p.codigo, p.cliente, p.cidade || 'não informada', moeda(p.aReceberNoDia)],
+      cor: p.foraDaCarteira ? '#b91c1c' : undefined,
+    })),
+    { celulas: ['Total', '', '', '', '', moeda(soma((d) => d.aReceber))], negrito: true, fundo: '#f6f8fc' },
+  ]);
 }
 
 export interface DadosDoRelatorio {
