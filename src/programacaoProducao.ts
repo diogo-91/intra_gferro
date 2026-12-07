@@ -1,4 +1,4 @@
-// Tipos da programação de produção proposta pelo agente de PCP (vem do serviço nomus-local, rota /api/programacao).
+// Tipos da programação de produção do agente de PCP (vem do serviço nomus-local, rota /api/programacao).
 
 export type SetorId = 'corte' | 'corteForro' | 'pintura' | 'colagem' | 'expedicao' | 'logistica';
 export const SETORES: { id: SetorId; nome: string }[] = [
@@ -27,6 +27,7 @@ export interface MateriaisProgramacao {
 }
 
 export interface PedidoDoDia {
+  numero: number;
   codigo: string;
   cliente: string;
   cidade: string;
@@ -39,6 +40,12 @@ export interface PedidoDoDia {
   cor: string;
   novo: boolean;
   temRecebivel: boolean;
+  /** Saldo a receber do pedido inteiro. */
+  aReceber: number;
+  /** Quanto entra com a carga deste dia (pedido dividido: tudo na última parte). */
+  aReceberNoDia: number;
+  /** Saiu da carteira (entregue/cancelado) depois de a semana ser gravada. */
+  foraDaCarteira: boolean;
   /** Pedido maior que a capacidade de um dia, dividido em dias seguidos (cada parte carrega no dia seguinte). */
   parte?: { numero: number; de: number } | null;
 }
@@ -54,6 +61,7 @@ export interface CargaDoDia {
   m2: number;
   paradas: ParadaCarga[];
   semCoordenada: string[];
+  aReceber: number;
   km: number;
   litros: number;
   diesel: number;
@@ -67,6 +75,7 @@ export interface DiaProgramado {
   carrega: string;
   bobinaKg: number;
   m2: number;
+  aReceber: number;
   regioes: string[];
   setores: UsoDosSetores;
   materiais: MateriaisProgramacao;
@@ -82,16 +91,16 @@ export interface GrupoProgramacao {
   metros: number;
 }
 
-export interface PedidoProgramado extends Omit<PedidoDoDia, 'regiao' | 'parte'> {
+export interface PedidoProgramado extends Omit<PedidoDoDia, 'parte' | 'aReceberNoDia' | 'foraDaCarteira'> {
   rota: string;
-  regiao: string;
   dataEmissao: string;
-  aReceber: number;
 }
 
 export interface SemanaProgramada {
   /** Corte já começado: a semana foi recalculada com a carteira atual. */
   emAndamento?: boolean;
+  /** Gravada pelo PCP (não é mais recalculada); null = calculada pelo agente. */
+  salva: { em: string; por: string } | null;
   nome: string;
   inicio: string;
   dias: DiaProgramado[];
@@ -111,7 +120,39 @@ export interface SemanaProgramada {
   pedidos: PedidoProgramado[];
 }
 
+export interface RegrasProgramacao {
+  bobinaKgPorSemana: number;
+  maximoAntigos: number;
+  minimoComRecebivel: number;
+  dataDeCorte: string;
+  capacidade: Record<SetorId, number>;
+  margemDeMaterial: number;
+  precoDiesel: number;
+  kmPorLitro: number;
+  /** Dias sem produção além dos feriados nacionais. */
+  feriados: string[];
+}
+
+/** Pedido da carteira que pode ser incluído à mão numa semana. */
+export interface PedidoDisponivel {
+  numero: number;
+  codigo: string;
+  cliente: string;
+  cidade: string;
+  rotaNumero: number | null;
+  prazo: string | null;
+  bobinaKg: number;
+  m2: number;
+  perfil: string;
+  cor: string;
+  aReceber: number;
+  onde: { inicio: string; nome: string; gravada: boolean } | null;
+}
+
 export interface ProgramacaoDoMes {
+  regras: RegrasProgramacao & { alteradoEm: string | null; alteradoPor: string };
+  regrasPadrao: RegrasProgramacao;
+  disponiveis: PedidoDisponivel[];
   mes: string;
   geradoEm: string;
   ultimaSync: string | null;

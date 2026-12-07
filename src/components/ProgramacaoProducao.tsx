@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarRange, Factory, Loader2, Package, Printer, RefreshCw, Truck } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarRange, Factory, Loader2, Package, Pencil, Printer, RefreshCw, Save, SlidersHorizontal, Trash2, Truck, Undo2 } from 'lucide-react';
 import {
   SETORES,
   type CargaDoDia,
@@ -7,13 +7,17 @@ import {
   type GrupoProgramacao,
   type MateriaisProgramacao,
   type ProgramacaoDoMes,
+  type RegrasProgramacao,
   type SemanaProgramada,
   type UsoDosSetores,
 } from '../programacaoProducao';
+import { ProgramacaoIncluirPedido } from './ProgramacaoIncluirPedido';
+import { ProgramacaoRegras } from './ProgramacaoRegras';
 
 // Dashboard > Programação: a proposta de programação de produção do agente de PCP, calculada pelo serviço de pedidos
 // (nomus-local) com a carteira do Nomus e as regras da GFERRO (30 t de bobina por semana, 30% antigos × 70% novos,
-// 70% com recebível, capacidade por setor). Só leitura: o PCP confere e aprova; nada é gravado.
+// 70% com recebível, capacidade por setor). O PCP pode editar à mão e gravar a semana (no nosso banco, nunca no Nomus);
+// semana gravada não é mais recalculada.
 
 const NOMES_MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -134,7 +138,22 @@ const Grupos: React.FC<{ semana: SemanaProgramada }> = ({ semana }) => {
 
 const avaliarTransportadora = (c: CargaDoDia) => c.km > 600 && c.kg < 2000;
 
-const Dia: React.FC<{ dia: DiaProgramado; margem: number }> = ({ dia, margem }) => {
+interface Edicao {
+  datas: string[];
+  ocupado: boolean;
+  subir: (indice: number, passo: number) => void;
+  mover: (numero: number, para: string) => void;
+  dividir: (numero: number, para: string) => void;
+  tirar: (numero: number) => void;
+}
+
+const rotuloCurto = (iso: string) => `${nomeDoDia(iso).slice(0, 3).toLowerCase()} ${diaCurto(iso)}`;
+
+const BotaoIcone: React.FC<{ rotulo: string; desativado?: boolean; onClick: () => void; children: React.ReactNode }> = ({ rotulo, desativado, onClick, children }) => (
+  <button type="button" title={rotulo} aria-label={rotulo} disabled={desativado} onClick={onClick} className="rounded border border-neutral-200 bg-white p-1 hover:border-[#0b5fd6] disabled:opacity-30">{children}</button>
+);
+
+const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao }> = ({ dia, margem, edicao }) => {
   const totalKm = dia.cargas.reduce((t, c) => t + c.km, 0);
   const totalDiesel = dia.cargas.reduce((t, c) => t + c.diesel, 0);
   return (
@@ -144,6 +163,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number }> = ({ dia, margem }) 
           <h3 className="text-lg font-black">Produção de {nomeDoDia(dia.dia).toLowerCase()}, {dataBr(dia.dia)}</h3>
           <span className="text-sm text-[#566179]">{dia.pedidos.length} pedidos · {num(dia.bobinaKg)} kg de bobina · {num(dia.m2)} m²</span>
         </div>
+        <p className="mt-1 text-sm">A receber na entrega: <b className="text-lg font-black text-[#0f7a45]">{moeda(dia.aReceber)}</b> <span className="text-xs text-[#566179]">(carga de {rotuloCurto(dia.carrega)})</span></p>
         <ol className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
           <li className="rounded-full bg-[#fff4d6] px-2.5 py-1 text-[#8a5a00]">1. Corte: {nomeDoDia(dia.corte).toLowerCase()}, {diaCurto(dia.corte)}</li>
           <li className="text-[#8a93a8]" aria-hidden="true">›</li>
@@ -160,7 +180,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number }> = ({ dia, margem }) 
       <Cartao className="overflow-hidden p-0">
         <div className="flex items-center gap-2 px-5 pt-4">
           <Factory className="h-4 w-4 text-[#0b5fd6]" aria-hidden="true" />
-          <h4 className="text-sm font-bold">O que será produzido <span className="font-medium text-[#566179]">(na ordem: perfil, depois cor do claro ao escuro)</span></h4>
+          <h4 className="text-sm font-bold">O que será produzido <span className="font-medium text-[#566179]">{edicao ? '(use as setas para mudar a ordem; cada mudança já é gravada)' : '(na ordem de produção)'}</span></h4>
         </div>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-xs">
@@ -168,7 +188,8 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number }> = ({ dia, margem }) 
               <tr>
                 <th className="px-3 py-2">#</th><th className="px-3 py-2">Pedido</th><th className="px-3 py-2">Cliente</th><th className="px-3 py-2">Destino</th>
                 <th className="px-3 py-2 text-right">Rota</th><th className="px-3 py-2">Perfil</th><th className="px-3 py-2">Cor</th><th className="px-3 py-2">Prazo</th>
-                <th className="px-3 py-2 text-right">Telha (m²)</th><th className="px-3 py-2 text-right">Bobina (kg)</th>
+                <th className="px-3 py-2 text-right">Telha (m²)</th><th className="px-3 py-2 text-right">Bobina (kg)</th><th className="px-3 py-2 text-right">A receber</th>
+                {edicao && <th className="px-3 py-2 print:hidden">Editar</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf0f6]">
@@ -179,6 +200,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number }> = ({ dia, margem }) 
                     {p.codigo}
                     {p.parte && <span className="ml-1 rounded bg-[#f59a14] px-1 py-px text-[9px] font-bold text-white" title={`Pedido maior que a capacidade de um dia, dividido em ${p.parte.de} dias; cada parte carrega no dia útil seguinte`}>PARTE {p.parte.numero}/{p.parte.de}</span>}
                     {p.novo && <span className="ml-1 rounded bg-[#0b5fd6] px-1 py-px text-[9px] font-bold text-white">NOVO</span>}
+                    {p.foraDaCarteira && <span className="ml-1 rounded bg-[#d4162f] px-1 py-px text-[9px] font-bold text-white" title="Entregue, cancelado ou baixado depois que a semana foi gravada">SAIU DA CARTEIRA</span>}
                     {!p.temRecebivel && <span className="ml-1 rounded bg-neutral-200 px-1 py-px text-[9px] font-bold text-neutral-600" title="Sem valor a receber na entrega">QUITADO</span>}
                   </td>
                   <td className="max-w-[220px] truncate px-3 py-1.5" title={p.cliente}>{p.cliente}</td>
@@ -189,6 +211,28 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number }> = ({ dia, margem }) 
                   <td className="whitespace-nowrap px-3 py-1.5">{dataBr(p.prazo)}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{num(p.m2)}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{num(p.bobinaKg)}</td>
+                  <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums">
+                    {p.parte && p.aReceberNoDia === 0 && p.aReceber > 0
+                      ? <span className="text-[#8a93a8]" title={`${moeda(p.aReceber)} entram na última parte`}>na última parte</span>
+                      : p.aReceberNoDia > 0 ? moeda(p.aReceberNoDia) : <span className="text-[#8a93a8]">—</span>}
+                  </td>
+                  {edicao && (
+                    <td className="whitespace-nowrap px-3 py-1 print:hidden">
+                      <div className="flex items-center gap-1">
+                        <BotaoIcone rotulo={`Subir ${p.codigo}`} desativado={edicao.ocupado || i === 0} onClick={() => edicao.subir(i, -1)}><ArrowUp className="h-3 w-3" /></BotaoIcone>
+                        <BotaoIcone rotulo={`Descer ${p.codigo}`} desativado={edicao.ocupado || i === dia.pedidos.length - 1} onClick={() => edicao.subir(i, 1)}><ArrowDown className="h-3 w-3" /></BotaoIcone>
+                        <select value="" disabled={edicao.ocupado} onChange={(e) => e.target.value && edicao.mover(p.numero, e.target.value)} className="w-[78px] rounded border border-neutral-200 bg-white px-1 py-1 text-[11px]" aria-label={`Mover ${p.codigo} para outro dia`}>
+                          <option value="">Mover…</option>
+                          {edicao.datas.filter((d) => d !== dia.dia).map((d) => <option key={d} value={d}>{rotuloCurto(d)}</option>)}
+                        </select>
+                        <select value="" disabled={edicao.ocupado} onChange={(e) => e.target.value && edicao.dividir(p.numero, e.target.value)} className="w-[78px] rounded border border-neutral-200 bg-white px-1 py-1 text-[11px]" aria-label={`Dividir ${p.codigo} com outro dia`}>
+                          <option value="">Dividir…</option>
+                          {edicao.datas.filter((d) => d !== dia.dia).map((d) => <option key={d} value={d}>também {rotuloCurto(d)}</option>)}
+                        </select>
+                        <BotaoIcone rotulo={`Tirar ${p.codigo} deste dia`} desativado={edicao.ocupado} onClick={() => edicao.tirar(p.numero)}><Trash2 className="h-3 w-3 text-[#d4162f]" /></BotaoIcone>
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -207,7 +251,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number }> = ({ dia, margem }) 
               <tr>
                 <th className="px-3 py-2">Rota</th><th className="px-3 py-2">Paradas (na ordem de entrega)</th><th className="px-3 py-2 text-right">Pedidos</th>
                 <th className="px-3 py-2 text-right">Carga (kg)</th><th className="px-3 py-2 text-right">Km</th><th className="px-3 py-2 text-right">Diesel (l)</th>
-                <th className="px-3 py-2 text-right">Diesel</th><th className="px-3 py-2 text-right">Pedágio</th>
+                <th className="px-3 py-2 text-right">Diesel</th><th className="px-3 py-2 text-right">Pedágio</th><th className="px-3 py-2 text-right">A receber</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf0f6]">
@@ -227,6 +271,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number }> = ({ dia, margem }) 
                   <td className="px-3 py-1.5 text-right tabular-nums">{num(c.litros)}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{moeda(c.diesel)}</td>
                   <td className="px-3 py-1.5 text-right text-[#8a93a8]">{c.pedagio == null ? 'pendente' : moeda(c.pedagio)}</td>
+                  <td className="whitespace-nowrap px-3 py-1.5 text-right font-semibold tabular-nums">{moeda(c.aReceber)}</td>
                 </tr>
               ))}
               <tr className="bg-[#f6f8fc] font-bold">
@@ -236,6 +281,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number }> = ({ dia, margem }) 
                 <td className="px-3 py-2 text-right tabular-nums">{num(totalKm)}</td><td />
                 <td className="px-3 py-2 text-right tabular-nums">{moeda(totalDiesel)}</td>
                 <td className="px-3 py-2 text-right text-[#8a93a8]">pendente</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{moeda(dia.aReceber)}</td>
               </tr>
             </tbody>
           </table>
@@ -255,8 +301,13 @@ export const ProgramacaoProducao: React.FC = () => {
   const [carregando, setCarregando] = useState(false);
   const [semanaSel, setSemanaSel] = useState(0);
   const [diaSel, setDiaSel] = useState(0);
+  const [editando, setEditando] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [erroEdicao, setErroEdicao] = useState('');
+  const [verRegras, setVerRegras] = useState(false);
 
-  const carregar = useCallback(async (m: string) => {
+  /** `manter`: recarrega sem voltar para a primeira semana/dia (depois de uma edição). */
+  const carregar = useCallback(async (m: string, manter = false) => {
     setCarregando(true);
     setErro('');
     try {
@@ -264,8 +315,12 @@ export const ProgramacaoProducao: React.FC = () => {
       const corpo = await resposta.json().catch(() => null);
       if (!resposta.ok) throw new Error(corpo?.error || 'Não foi possível calcular a programação.');
       setDados(corpo);
-      setSemanaSel(0);
-      setDiaSel(0);
+      if (!manter) {
+        setSemanaSel(0);
+        setDiaSel(0);
+        setEditando(false);
+        setErroEdicao('');
+      }
     } catch (e: any) {
       setDados(null);
       setErro(e?.message || 'Não foi possível calcular a programação.');
@@ -297,6 +352,65 @@ export const ProgramacaoProducao: React.FC = () => {
     return { viagens: cargas.length, km: cargas.reduce((t, c) => t + c.km, 0), diesel: cargas.reduce((t, c) => t + c.diesel, 0), avaliar: cargas.filter(avaliarTransportadora).length };
   }, [semana]);
 
+  /** Manda a edição para o servidor e recalcula a tela. Devolve a mensagem de erro, ou '' se deu certo. */
+  const enviar = async (caminho: string, method: 'PUT' | 'DELETE', corpo?: unknown): Promise<string> => {
+    setOcupado(true);
+    setErroEdicao('');
+    try {
+      const resposta = await fetch(`/api/dashboard/programacao/${caminho}`, {
+        method,
+        credentials: 'include',
+        headers: corpo ? { 'Content-Type': 'application/json' } : undefined,
+        body: corpo ? JSON.stringify(corpo) : undefined,
+      });
+      const json = await resposta.json().catch(() => null);
+      if (!resposta.ok) throw new Error(json?.error || 'Não foi possível gravar.');
+      await carregar(mes, true);
+      return '';
+    } catch (e: any) {
+      return e?.message || 'Não foi possível gravar.';
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  /** Muda a semana selecionada (pedidos por dia, na ordem) e grava: a partir daí o agente não a recalcula. */
+  const alterarSemana = async (mudar: (plano: Record<string, number[]>) => void) => {
+    if (!semana) return;
+    const plano: Record<string, number[]> = Object.fromEntries(semana.dias.map((d) => [d.dia, d.pedidos.map((x) => x.numero)]));
+    mudar(plano);
+    setErroEdicao(await enviar('semana', 'PUT', { inicio: semana.inicio, dias: plano }));
+  };
+
+  const voltarAoAutomatico = async () => {
+    if (!semana || !window.confirm(`Descartar a ${semana.nome.split(' (')[0]} gravada? As suas edições se perdem e o agente volta a calcular essa semana.`)) return;
+    setEditando(false);
+    setDiaSel(0);
+    setErroEdicao(await enviar(`semana/${semana.inicio}`, 'DELETE'));
+  };
+
+  const edicao: Edicao | undefined = editando && semana && dia ? {
+    datas: semana.dias.map((d) => d.dia),
+    ocupado,
+    subir: (i, passo) => void alterarSemana((plano) => {
+      const lista = plano[dia.dia];
+      [lista[i], lista[i + passo]] = [lista[i + passo], lista[i]];
+    }),
+    mover: (numero, para) => void alterarSemana((plano) => {
+      plano[dia.dia] = plano[dia.dia].filter((n) => n !== numero);
+      if (!plano[para].includes(numero)) plano[para].push(numero);
+    }),
+    dividir: (numero, para) => void alterarSemana((plano) => {
+      if (!plano[para].includes(numero)) plano[para].push(numero);
+    }),
+    tirar: (numero) => void alterarSemana((plano) => {
+      plano[dia.dia] = plano[dia.dia].filter((n) => n !== numero);
+    }),
+  } : undefined;
+
+  const salvarRegras = (regras: RegrasProgramacao | null) =>
+    (regras ? enviar('regras', 'PUT', { regras }) : enviar('regras', 'DELETE'));
+
   return (
     <div className="space-y-4 pb-12 text-[#0b1f4a]">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -304,7 +418,7 @@ export const ProgramacaoProducao: React.FC = () => {
           <h1 className="flex items-center gap-2 text-2xl font-black"><CalendarRange className="h-6 w-6 text-[#0b5fd6]" aria-hidden="true" /> Programação de Produção</h1>
           <p className="mt-1 max-w-3xl text-sm text-[#566179]">
             Proposta do agente de PCP com a carteira do Nomus{dados?.ultimaSync ? ` (sincronizada em ${new Date(dados.ultimaSync).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })})` : ''}.
-            É só uma proposta: nada é gravado no sistema nem no Nomus, e o PCP confere antes de valer.
+            O PCP pode editar à mão e gravar cada semana; nada é escrito no Nomus.
           </p>
         </div>
         <div className="flex items-center gap-2 print:hidden">
@@ -313,6 +427,9 @@ export const ProgramacaoProducao: React.FC = () => {
           </select>
           <button type="button" onClick={() => carregar(mes)} disabled={carregando} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
             <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} aria-hidden="true" /> Recalcular
+          </button>
+          <button type="button" onClick={() => setVerRegras(true)} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" /> Regras
           </button>
           <button type="button" onClick={() => window.print()} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
             <Printer className="h-4 w-4" aria-hidden="true" /> Imprimir
@@ -349,7 +466,7 @@ export const ProgramacaoProducao: React.FC = () => {
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Indicador rotulo="Pedidos programados no mês" valor={num(totalMes.pedidos)} detalhe={`${dados.semanas.length} semanas · ${num(totalMes.m2)} m² de telha`} />
             <Indicador rotulo="Bobina programada" valor={`${num(totalMes.bobinaKg / 1000, 1)} t`} detalhe={`carteira: ${num(dados.carteira.bobinaKg / 1000, 1)} t em ${dados.carteira.pedidos} pedidos`} />
-            <Indicador rotulo="A receber na entrega" valor={moeda(totalMes.aReceber)} detalhe="dos pedidos programados" />
+            <Indicador rotulo="A receber na entrega" valor={moeda(totalMes.aReceber)} detalhe="dos pedidos programados no mês" />
             <Indicador rotulo="Logística estimada" valor={moeda(totalMes.diesel)} detalhe={`${totalMes.viagens} viagens · ${num(totalMes.km)} km · pedágio pendente`} />
           </section>
           {dados.carteira.sobraPedidos > 0 && (
@@ -369,10 +486,10 @@ export const ProgramacaoProducao: React.FC = () => {
                 <button
                   key={s.nome}
                   type="button"
-                  onClick={() => { setSemanaSel(i); setDiaSel(0); }}
+                  onClick={() => { setSemanaSel(i); setDiaSel(0); setEditando(false); setErroEdicao(''); }}
                   className={`shrink-0 rounded-xl border px-4 py-2 text-left text-sm transition ${i === semanaSel ? 'border-[#0b5fd6] bg-[#0b5fd6] text-white shadow' : 'border-[#e3e7ef] bg-white hover:border-[#0b5fd6]'}`}
                 >
-                  <b className="block">{s.nome.split(' (')[0]}{s.emAndamento && <span className={`ml-1.5 rounded px-1 py-px text-[9px] font-bold ${i === semanaSel ? 'bg-white text-[#0b5fd6]' : 'bg-[#f59a14] text-white'}`}>EM ANDAMENTO</span>}</b>
+                  <b className="block">{s.nome.split(' (')[0]}{s.salva && <span className={`ml-1.5 rounded px-1 py-px text-[9px] font-bold ${i === semanaSel ? 'bg-white text-[#0f7a45]' : 'bg-[#0f7a45] text-white'}`}>GRAVADA</span>}{s.emAndamento && <span className={`ml-1.5 rounded px-1 py-px text-[9px] font-bold ${i === semanaSel ? 'bg-white text-[#0b5fd6]' : 'bg-[#f59a14] text-white'}`}>EM ANDAMENTO</span>}</b>
                   <span className={`text-xs ${i === semanaSel ? 'text-blue-100' : 'text-[#566179]'}`}>{s.nome.match(/\((.*)\)/)?.[1]} · {s.pedidos.length} ped · {num(s.ocupacao)}%</span>
                 </button>
               ))}
@@ -381,6 +498,36 @@ export const ProgramacaoProducao: React.FC = () => {
 
           {semana && (
             <>
+              <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${semana.salva ? 'border-[#b7e4cb] bg-[#effaf4]' : 'border-[#d7e3f7] bg-[#f5f9ff]'}`}>
+                <p>
+                  {semana.salva ? (
+                    <><b>Semana gravada</b>{semana.salva.por ? ` por ${semana.salva.por}` : ''} em {new Date(semana.salva.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}. O agente não muda mais os pedidos dela.</>
+                  ) : (
+                    <><b>Calculada pelo agente</b> e ainda não gravada: pode mudar quando a carteira mudar. Grave para fixar.</>
+                  )}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                  {ocupado && <Loader2 className="h-4 w-4 animate-spin text-[#0b5fd6]" aria-label="Gravando" />}
+                  <button type="button" onClick={() => setEditando((v) => !v)} aria-pressed={editando} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 font-semibold ${editando ? 'border-[#0b5fd6] bg-[#0b5fd6] text-white' : 'border-neutral-200 bg-white hover:bg-neutral-50'}`}>
+                    <Pencil className="h-4 w-4" aria-hidden="true" /> {editando ? 'Concluir edição' : 'Editar à mão'}
+                  </button>
+                  {semana.salva ? (
+                    <button type="button" onClick={() => void voltarAoAutomatico()} disabled={ocupado} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 font-semibold hover:bg-neutral-50 disabled:opacity-50">
+                      <Undo2 className="h-4 w-4" aria-hidden="true" /> Voltar ao automático
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => void alterarSemana(() => {})} disabled={ocupado} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f7a45] px-3 py-2 font-bold text-white hover:bg-[#0c6438] disabled:opacity-50">
+                      <Save className="h-4 w-4" aria-hidden="true" /> Gravar semana
+                    </button>
+                  )}
+                </div>
+              </div>
+              {erroEdicao && (
+                <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {erroEdicao}
+                </div>
+              )}
+
               <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
                 <Indicador rotulo="Pedidos" valor={num(semana.pedidos.length)} detalhe={`${semana.novos} novos · ${semana.antigos} antigos`} />
                 <Indicador rotulo="Antigos" valor={`${pct(semana.antigos, semana.pedidos.length)}%`} detalhe={`meta: até ${num((p?.maximoAntigos ?? 0.3) * 100)}%`} alerta={pct(semana.antigos, semana.pedidos.length) > (p?.maximoAntigos ?? 0.3) * 100} />
@@ -396,10 +543,38 @@ export const ProgramacaoProducao: React.FC = () => {
               )}
 
               <Cartao>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="text-base font-bold">A receber por dia</h2>
+                  <span className="text-xs text-[#566179]">saldo dos pedidos, no dia em que a carga sai</span>
+                </div>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full min-w-[520px] text-left text-sm">
+                    <thead className="bg-[#f6f8fc] text-[11px] uppercase tracking-wide text-[#566179]">
+                      <tr><th className="px-3 py-2">Carga sai em</th><th className="px-3 py-2">Produção de</th><th className="px-3 py-2 text-right">Pedidos com valor</th><th className="px-3 py-2 text-right">A receber</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#edf0f6]">
+                      {semana.dias.map((d) => (
+                        <tr key={d.dia}>
+                          <td className="px-3 py-1.5 font-bold">{nomeDoDia(d.carrega)} {diaCurto(d.carrega)}</td>
+                          <td className="px-3 py-1.5 text-[#566179]">{nomeDoDia(d.dia)} {diaCurto(d.dia)}</td>
+                          <td className="px-3 py-1.5 text-right tabular-nums">{d.pedidos.filter((x) => x.aReceberNoDia > 0).length}</td>
+                          <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{moeda(d.aReceber)}</td>
+                        </tr>
+                      ))}
+                      <tr className="bg-[#f6f8fc] font-bold">
+                        <td className="px-3 py-2">Total da semana</td><td /><td />
+                        <td className="px-3 py-2 text-right tabular-nums text-[#0f7a45]">{moeda(semana.dias.reduce((t, d) => t + d.aReceber, 0))}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </Cartao>
+
+              <Cartao>
                 <h2 className="text-base font-bold">Capacidade da semana por setor</h2>
                 <p className="mb-3 text-xs text-[#566179]">
                   Metros programados frente à capacidade × {semana.dias.length} dias úteis (sem feriados). O setor perto de 100% é o gargalo.
-                  O corte é adiantado em 1 dia: corta de {nomeDoDia(semana.dias[0].corte).toLowerCase()} {diaCurto(semana.dias[0].corte)} a {nomeDoDia(semana.dias[semana.dias.length - 1].corte).toLowerCase()} {diaCurto(semana.dias[semana.dias.length - 1].corte)}.
+                  {semana.dias.length > 0 && ` O corte é adiantado em 1 dia: corta de ${rotuloCurto(semana.dias[0].corte)} a ${rotuloCurto(semana.dias[semana.dias.length - 1].corte)}.`}
                 </p>
                 <BarrasSetores setores={semana.setores} />
               </Cartao>
@@ -433,6 +608,7 @@ export const ProgramacaoProducao: React.FC = () => {
                       <b className="block">{nomeDoDia(d.dia)} {diaCurto(d.dia)}</b>
                       <span className="block text-[11px] font-semibold text-[#8a5a00]">corte {nomeDoDia(d.corte).slice(0, 3).toLowerCase()} {diaCurto(d.corte)}</span>
                       <span className="block text-xs text-[#566179]">{d.pedidos.length} pedidos · {num(d.m2)} m²</span>
+                      <span className="block text-xs font-bold text-[#0f7a45]">a receber {moeda(d.aReceber)}</span>
                       <span className="block truncate text-[11px] text-[#8a93a8]">{d.regioes.join(', ')}</span>
                     </button>
                   ))}
@@ -440,7 +616,18 @@ export const ProgramacaoProducao: React.FC = () => {
               </Cartao>
               {dia && (
                 <>
-                  <div className="print:hidden"><Dia dia={dia} margem={p?.margemDeMaterial ?? 0.1} /></div>
+                  <div className="space-y-3 print:hidden">
+                    {editando && (
+                      <ProgramacaoIncluirPedido
+                        disponiveis={dados.disponiveis}
+                        semana={semana}
+                        rotuloDoDia={rotuloCurto(dia.dia)}
+                        ocupado={ocupado}
+                        aoIncluir={(numero) => void alterarSemana((plano) => { plano[dia.dia].push(numero); })}
+                      />
+                    )}
+                    <Dia dia={dia} margem={p?.margemDeMaterial ?? 0.1} edicao={edicao} />
+                  </div>
                   {/* Na impressão saem todos os dias da semana. */}
                   <div className="hidden space-y-6 print:block">{semana.dias.map((d) => <Dia key={d.dia} dia={d} margem={p?.margemDeMaterial ?? 0.1} />)}</div>
                 </>
@@ -448,12 +635,16 @@ export const ProgramacaoProducao: React.FC = () => {
 
               <p className="text-[11px] text-[#8a93a8]">
                 Logística estimada: distância em linha reta × {num(dados.logistica.fatorDeEstrada, 1)} + {dados.logistica.kmUrbanoPorEntregaExtra} km por entrega extra na mesma cidade;
-                diesel a {moeda(dados.logistica.precoDiesel)}/l e {num(dados.logistica.kmPorLitro, 1)} km/l (provisórios até a GFERRO informar os reais); pedágio pendente até a chave do Google Routes.
+                diesel a {moeda(dados.logistica.precoDiesel)}/l e {num(dados.logistica.kmPorLitro, 1)} km/l (altere em Regras); pedágio pendente até a chave do Google Routes.
                 Uma viagem por rota em cada dia de carregamento; a capacidade dos caminhões ainda não está cadastrada.
               </p>
             </>
           )}
         </>
+      )}
+
+      {verRegras && dados && (
+        <ProgramacaoRegras regras={dados.regras} padrao={dados.regrasPadrao} aoFechar={() => setVerRegras(false)} aoGravar={salvarRegras} />
       )}
     </div>
   );

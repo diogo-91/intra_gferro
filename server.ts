@@ -10,7 +10,7 @@ import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
 import { getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
-import { lerProgramacaoDoMes } from './programacaoProducao';
+import { descartarSemana, gravarRegras, gravarSemana, lerProgramacaoDoMes, restaurarRegras } from './programacaoProducao';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
 import { gerarPdfResumoVendas } from './pdfResumoVendas';
 import { gerarPdfRelatorioFinanceiro } from './pdfRelatorioFinanceiro';
@@ -958,6 +958,23 @@ Contexto da GFERRO:
       res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível calcular a programação de produção.' });
     }
   });
+
+  // Edições da programação (semana gravada e regras): exigem o mesmo módulo; quem alterou fica registrado.
+  const editarProgramacao = (acao: (req: express.Request, quem: string) => Promise<unknown>) => async (req: express.Request, res: express.Response) => {
+    try {
+      const sessao = await obterSessao(req);
+      if (!sessao) return res.status(401).json({ error: 'Não autenticado.' });
+      await acao(req, sessao.nome || nomePorEmail(sessao.email));
+      res.json({ ok: true });
+    } catch (error: any) {
+      console.error('Erro ao gravar a programação de produção:', error?.message ?? error);
+      res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível gravar a programação.' });
+    }
+  };
+  app.put('/api/dashboard/programacao/semana', editarProgramacao((req, quem) => gravarSemana(req.body?.inicio, req.body?.dias, quem)));
+  app.delete('/api/dashboard/programacao/semana/:inicio', editarProgramacao((req) => descartarSemana(String(req.params.inicio))));
+  app.put('/api/dashboard/programacao/regras', editarProgramacao((req, quem) => gravarRegras(req.body?.regras, quem)));
+  app.delete('/api/dashboard/programacao/regras', editarProgramacao(() => restaurarRegras()));
 
   app.get('/api/dashboard/estoque', async (req, res) => {
     try {
