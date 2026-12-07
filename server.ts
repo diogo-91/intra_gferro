@@ -10,6 +10,7 @@ import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
 import { getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
+import { lerProgramacaoDoMes } from './programacaoProducao';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
 import { gerarPdfResumoVendas } from './pdfResumoVendas';
 import { gerarPdfRelatorioFinanceiro } from './pdfRelatorioFinanceiro';
@@ -948,6 +949,16 @@ Contexto da GFERRO:
   // Dashboard > Entregas: entregas lançadas no apontamento de produção, ligadas ao pedido do Nomus (vendedor, loja,
   // valor, recebimento na entrega e prazo). Responde na hora com o último estado guardado.
   // Dashboard > Estoque: almoxarifado do app de Apontamento (só leitura; ver estoque.ts).
+  // Dashboard > Programação: proposta do agente de PCP calculada pelo serviço nomus-local (só leitura; ver programacaoProducao.ts).
+  app.get('/api/dashboard/programacao', async (req, res) => {
+    try {
+      res.json(await lerProgramacaoDoMes(String(req.query.mes ?? '')));
+    } catch (error: any) {
+      console.error('Erro ao ler a programação de produção:', error?.message ?? error);
+      res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível calcular a programação de produção.' });
+    }
+  });
+
   app.get('/api/dashboard/estoque', async (req, res) => {
     try {
       const dias = req.query.dias === '30' ? 30 : 7;
