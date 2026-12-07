@@ -71,7 +71,7 @@ export const GestaoMetasMensais: React.FC<GestaoMetasMensaisProps> = ({
     let cacheEncontrado = false;
     metasAlteradasRef.current = false;
     setMetasSalvas(false);
-    setMetasEditadas(Object.fromEntries(LOJAS.map((loja) => [loja.id, loja.metaVendas ?? 0])));
+    setMetasEditadas({}); // as metas vêm do servidor (o que foi salvo nesta tela)
     setErro(null);
     try {
       const salvo = localStorage.getItem(chaveCache);
@@ -121,7 +121,7 @@ export const GestaoMetasMensais: React.FC<GestaoMetasMensaisProps> = ({
     return {
       id: loja.id,
       nome: carregada?.nome ?? loja.nome,
-      meta: metasEditadas[loja.id] ?? carregada?.meta ?? loja.metaVendas ?? 0,
+      meta: metasEditadas[loja.id] ?? carregada?.meta ?? 0,
       totalRealizado: carregada?.totalRealizado ?? 0,
       realizadoPorDia: carregada?.realizadoPorDia ?? {},
     };
@@ -362,7 +362,7 @@ export const GestaoMetasMensais: React.FC<GestaoMetasMensaisProps> = ({
           <div className="flex flex-col gap-3 border-b border-neutral-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2"><BarChart3 className="h-5 w-5 text-yellow-500" /><div><h2 className="font-black">Distribuição da meta mensal</h2><p className="text-[10px] text-neutral-400">Defina a meta por unidade; a tabela semanal acima será recalculada automaticamente</p></div></div>
             {podeEditar && (
-              <button type="button" onClick={salvarDistribuicao} disabled={salvandoMetas} className="inline-flex items-center justify-center gap-2 rounded-xl bg-neutral-950 px-4 py-2 text-xs font-black text-white transition-colors hover:bg-yellow-400 hover:text-black disabled:opacity-50">
+              <button type="button" onClick={salvarDistribuicao} disabled={salvandoMetas || dados?.mes !== referencia} className="inline-flex items-center justify-center gap-2 rounded-xl bg-neutral-950 px-4 py-2 text-xs font-black text-white transition-colors hover:bg-yellow-400 hover:text-black disabled:opacity-50">
                 {metasSalvas ? <Check className="h-4 w-4 text-emerald-400" /> : salvandoMetas ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 text-yellow-400" />}
                 {metasSalvas ? 'Metas salvas' : salvandoMetas ? 'Salvando...' : 'Salvar distribuição'}
               </button>

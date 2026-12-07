@@ -657,7 +657,7 @@ Contexto da GFERRO:
       const mes = validarMesQuery(req.query.mes);
       const intervalo = validarIntervaloVendas(req.query.inicio, req.query.fim);
       const resultado = await getResumoVendasPorLoja(periodo as Periodo, lojaId, mes, intervalo);
-      // Meta do mês da tela como definida em Gestão > Metas mensais (sem meta salva, vale a padrão da loja).
+      // Meta do mês da tela como definida em Gestão > Metas mensais (mês sem meta salva repete o último salvo).
       const mesDaMeta = mes ?? intervalo?.inicio.slice(0, 7) ?? new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
       res.json({ ...resultado, metaVendas: obterMetasMensais(mesDaMeta)[lojaId] });
     } catch (error: any) {

@@ -20,12 +20,21 @@ function persistir(dados: MetasPorMes): void {
   writeFileSync(ARQUIVO_METAS, JSON.stringify(dados, null, 2), 'utf-8');
 }
 
+/**
+ * As metas vêm sempre de Gestão > Metas mensais. Mês sem meta salva repete o último mês salvo antes dele (mês anterior ao
+ * primeiro salvo usa o primeiro). O valor fixo da loja só vale enquanto nada foi salvo na tela.
+ */
+export function metasDoMes(salvas: MetasPorMes, mes: string): Record<string, number> {
+  const meses = Object.keys(salvas).sort();
+  return Object.fromEntries(LOJAS.map((loja) => {
+    const comMeta = meses.filter((m) => Number.isFinite(salvas[m]?.[loja.id]));
+    const origem = comMeta.filter((m) => m <= mes).at(-1) ?? comMeta[0];
+    return [loja.id, origem ? Math.max(0, salvas[origem][loja.id]) : loja.metaVendas ?? 0];
+  }));
+}
+
 export function obterMetasMensais(mes: string): Record<string, number> {
-  const salvas = carregar()[mes] ?? {};
-  return Object.fromEntries(LOJAS.map((loja) => [
-    loja.id,
-    Number.isFinite(salvas[loja.id]) ? Math.max(0, salvas[loja.id]) : loja.metaVendas ?? 0,
-  ]));
+  return metasDoMes(carregar(), mes);
 }
 
 export function salvarMetasMensais(mes: string, metas: Record<string, unknown>): Record<string, number> {

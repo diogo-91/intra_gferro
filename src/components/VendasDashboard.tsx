@@ -1029,7 +1029,7 @@ export const VendasDashboard: React.FC<VendasDashboardProps> = ({ podeEditarGest
           resumo={resumoLoja}
           loading={resumoLojaLoading}
           erro={resumoLojaErro}
-          metaVendas={resumoLoja?.metaVendas ?? loja?.metaVendas}
+          metaVendas={resumoLoja?.metaVendas}
           exibirProgressoMeta={periodo === 'mes'}
           exibirDetalhesProdutos={false}
           exibirKpisParafusosFrete
