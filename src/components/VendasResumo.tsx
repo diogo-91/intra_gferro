@@ -168,6 +168,18 @@ export const VendasResumo: React.FC<VendasResumoProps> = ({
             Total de Vendas
           </span>
           <span className={`font-black text-emerald-900 tabular-nums ${classeValorKpi}`}>{formatValor(resumo.totalVendas)}</span>
+          {/* Quanto falta para a meta do mês (só na visão mensal, como o percentual do card da meta). */}
+          {exibirProgressoMeta && metaVendas ? (
+            resumo.totalVendas < metaVendas ? (
+              <span className="text-[11px] font-semibold leading-tight text-red-600 tabular-nums">
+                Falta <strong className="whitespace-nowrap font-black">{formatValor(metaVendas - resumo.totalVendas)}</strong> para a meta
+              </span>
+            ) : (
+              <span className="text-[11px] font-semibold leading-tight text-emerald-700 tabular-nums">
+                Meta batida: <strong className="whitespace-nowrap font-black">{formatValor(resumo.totalVendas - metaVendas)}</strong> acima
+              </span>
+            )
+          ) : null}
         </div>
 
         <div className={`rounded-xl bg-violet-50 border border-violet-100 flex flex-col gap-1 ${classeCardKpi}`}>
