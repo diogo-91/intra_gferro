@@ -91,7 +91,8 @@ export const ProgramacaoCalendario: React.FC<{ dados: ProgramacaoDoMes; nomeDoMe
 
   const doMes: string[] = [];
   for (let d = primeiro; d.startsWith(mes); d = somarDias(d, 1)) doMes.push(d);
-  const comSabado = doMes.some((d) => diaDaSemana(d) === 6 && marcados.has(d));
+  // A coluna de sábado só existe enquanto houver corte de sábado por fazer.
+  const comSabado = doMes.some((d) => diaDaSemana(d) === 6 && d >= hoje && marcados.has(d));
   const colunas = comSabado ? 6 : 5;
   const linhas = [...new Set(doMes.map(segundaDe))]
     .map((segunda) => Array.from({ length: colunas }, (_, k) => somarDias(segunda, k)))
