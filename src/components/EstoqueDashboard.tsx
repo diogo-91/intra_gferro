@@ -121,7 +121,7 @@ const Caixa: React.FC = () => (
   </svg>
 );
 
-function Ilustracao({ categoria }: { categoria: string }) {
+export function Ilustracao({ categoria }: { categoria: string }) {
   const p = useId().replace(/:/g, '');
   if (categoria === 'Bobinas') return <Bobina p={p} />;
   if (categoria === 'Blocos de EPS') return <Bloco p={p} />;
