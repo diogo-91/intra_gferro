@@ -26,7 +26,7 @@ import { ProgramacaoIncluirPedido } from './ProgramacaoIncluirPedido';
 import { ProgramacaoRegras } from './ProgramacaoRegras';
 
 // Dashboard > Programação: a proposta de programação de produção do agente de PCP, calculada pelo serviço de pedidos
-// (nomus-local) com a carteira do Nomus e as regras da GFERRO (30 t de bobina por semana, 30% antigos × 70% novos,
+// (nomus-local) com a carteira do Nomus e as regras da GFERRO (encher a capacidade de cada dia, 30% antigos × 70% novos,
 // 70% com recebível, capacidade por setor). O PCP pode editar à mão e gravar a semana (no nosso banco, nunca no Nomus);
 // semana gravada não é mais recalculada.
 
@@ -539,7 +539,8 @@ export const ProgramacaoProducao: React.FC = () => {
       {p && (
         <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
           {[
-            `${num(p.bobinaKgPorSemana / 1000)} t de bobina por semana`,
+            'capacidade cheia todo dia',
+            `referência de ${num(p.bobinaKgPorSemana / 1000)} t de bobina por semana`,
             `até ${num(p.maximoAntigos * 100)}% antigos (antes de ${dataBr(p.dataDeCorte)})`,
             `mínimo ${num(p.minimoComRecebivel * 100)}% com recebível`,
             ...SETORES.map((s) => `${s.nome} ${num(p.capacidadeDiaria[s.id])} m/dia`),

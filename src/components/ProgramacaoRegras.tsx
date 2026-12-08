@@ -97,7 +97,7 @@ export const ProgramacaoRegras: React.FC<{
 
         <h3 className="mt-5 text-sm font-bold">Semana</h3>
         <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {campo('bobinaKgPorSemana', 'Bobina por semana', 'kg')}
+          {campo('bobinaKgPorSemana', 'Bobina por semana (só aviso)', 'kg')}
           {campo('maximoAntigos', 'Máximo de pedidos antigos', '%')}
           {campo('minimoComRecebivel', 'Mínimo com recebível', '%')}
           <label className="block text-xs font-semibold text-[#566179]">
