@@ -1,6 +1,8 @@
 import type { CardProducao, KanbanProducao } from '../types';
+import type { SetorId } from '../programacaoProducao';
 
-// Em que pé cada pedido está na fábrica, pelo quadro do Apontamento. É o que pinta as linhas da Programação.
+// Em que pé cada pedido está na fábrica, pelo quadro do Apontamento. É o que pinta as linhas da Programação e as
+// bolinhas da Programação Status.
 
 /** pronto = chegou na expedição; produzindo = começou e ainda não chegou; parado = nada começou. */
 export type SituacaoNaFabrica = 'pronto' | 'produzindo' | 'parado';
@@ -9,11 +11,36 @@ export interface AndamentoDoPedido {
   situacao: SituacaoNaFabrica;
   /** Setores onde ainda há ordem sem terminar (só para quem está em produção). */
   setores: string[];
+  /** Uma bolinha por setor do roteiro (setor fora do roteiro não aparece). Falta se o Apontamento não mandar o roteiro. */
+  porSetor?: Partial<Record<SetorId, Bolinha>>;
 }
+
+/** ok = apontado; andamento = é onde o pedido está agora; nao = ainda não chegou. */
+export type Bolinha = 'ok' | 'andamento' | 'nao';
+
+const SETOR_DA_COLUNA: Record<string, SetorId> = {
+  CORTE: 'corte', 'CORTE/DOBRA': 'corte', 'CORTE/FORRO': 'corteForro', PINTURA: 'pintura', COLAGEM: 'colagem', 'EXPEDIÇÃO': 'expedicao', 'LOGÍSTICA': 'logistica',
+};
 
 // A coluna é a próxima etapa da ordem: estar na expedição quer dizer que a produção já acabou. Logística vem depois dela.
 const chegouNaExpedicao = (c: CardProducao) => c.status === 'CONCLUIDO' || c.coluna === 'EXPEDIÇÃO' || c.coluna === 'LOGÍSTICA';
 const comecou = (c: CardProducao) => c.status !== 'AGUARDANDO' || c.etapasConcluidas > 0;
+
+/** Junta as etapas de todas as ordens do pedido: só fica ok o setor que terminou em todas. */
+function bolinhasPorSetor(cards: CardProducao[]): Partial<Record<SetorId, Bolinha>> | undefined {
+  if (!cards.every((c) => c.etapas)) return undefined;
+  const setores = new Map<SetorId, Bolinha[]>();
+  for (const card of cards) {
+    const proxima = comecou(card) ? card.etapas!.findIndex((e) => !e.feita) : -1;
+    card.etapas!.forEach((etapa, i) => {
+      const setor = SETOR_DA_COLUNA[etapa.coluna.toUpperCase()];
+      if (!setor) return;
+      const bolinha: Bolinha = etapa.aberta || i === proxima ? 'andamento' : etapa.feita ? 'ok' : 'nao';
+      setores.set(setor, [...(setores.get(setor) ?? []), bolinha]);
+    });
+  }
+  return Object.fromEntries([...setores].map(([setor, lista]) => [setor, lista.every((b) => b === lista[0]) ? lista[0] : 'andamento']));
+}
 
 /** Um pedido pode ter várias ordens: só fica pronto quando todas chegam na expedição. */
 export function andamentoPorPedido(quadro: KanbanProducao): Record<number, AndamentoDoPedido> {
@@ -29,7 +56,7 @@ export function andamentoPorPedido(quadro: KanbanProducao): Record<number, Andam
     const faltam = cards.filter((c) => !chegouNaExpedicao(c));
     // Ordem só de expedição (acessório) que ninguém tocou não conta como começada.
     const situacao: SituacaoNaFabrica = !cards.some(comecou) ? 'parado' : faltam.length === 0 ? 'pronto' : 'produzindo';
-    pedidos[numero] = { situacao, setores: situacao === 'produzindo' ? [...new Set(faltam.map((c) => c.coluna))] : [] };
+    pedidos[numero] = { situacao, setores: situacao === 'produzindo' ? [...new Set(faltam.map((c) => c.coluna))] : [], porSetor: bolinhasPorSetor(cards) };
   }
   return pedidos;
 }

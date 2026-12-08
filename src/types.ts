@@ -174,6 +174,8 @@ export interface CardProducao {
   tempoGravadoMs: number;
   etapasConcluidas: number;
   totalEtapas: number;
+  /** Roteiro inteiro da ordem, na ordem das operações. */
+  etapas?: { coluna: string; feita: boolean; aberta: boolean }[];
 }
 
 export interface ColunaKanbanProducao {

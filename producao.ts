@@ -49,7 +49,7 @@ export async function getKanbanProducao(): Promise<KanbanProducao> {
   }
 
   if (!cacheKanbanEmAndamento) {
-    cacheKanbanEmAndamento = fetchJson(`${getBaseUrl()}/api/kanban`)
+    cacheKanbanEmAndamento = fetchJson(`${getBaseUrl()}/api/kanban?etapas=1`)
       .then((dado) => {
         cacheKanban = { atualizadoEm: Date.now(), dado };
         return dado as KanbanProducao;

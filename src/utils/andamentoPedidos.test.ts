@@ -18,18 +18,44 @@ test('verde: na expedição, na logística ou concluído', () => {
 
 test('amarelo: começou e ainda não chegou na expedição', () => {
   const r = andamentoPorPedido(quadro([ordem('PD 00020', 'COLAGEM', 'AGUARDANDO', 2), ordem('PD 00021', 'CORTE', 'EM_PRODUCAO')]));
-  assert.deepEqual(r[20], { situacao: 'produzindo', setores: ['COLAGEM'] });
-  assert.deepEqual(r[21], { situacao: 'produzindo', setores: ['CORTE'] });
+  assert.deepEqual(r[20], { situacao: 'produzindo', setores: ['COLAGEM'], porSetor: undefined });
+  assert.deepEqual(r[21], { situacao: 'produzindo', setores: ['CORTE'], porSetor: undefined });
 });
 
 test('vermelho: nenhuma ordem começou', () => {
   const r = andamentoPorPedido(quadro([], [ordem('PD 00030', 'CORTE'), ordem('PD 00030', 'CORTE/FORRO'), ordem('PD 00031', 'EXPEDIÇÃO')]));
-  assert.deepEqual(r[30], { situacao: 'parado', setores: [] });
-  assert.deepEqual(r[31], { situacao: 'parado', setores: [] });
+  assert.deepEqual(r[30], { situacao: 'parado', setores: [], porSetor: undefined });
+  assert.deepEqual(r[31], { situacao: 'parado', setores: [], porSetor: undefined });
 });
 
 test('várias ordens: uma pronta e outra não deixam o pedido amarelo', () => {
   const r = andamentoPorPedido(quadro([ordem('PD 00040', 'COLAGEM', 'AGUARDANDO', 1)], [ordem('PD 00041', 'CORTE')], [ordem('PD 00040', 'LOGÍSTICA', 'CONCLUIDO', 4), ordem('PD 00041', 'LOGÍSTICA', 'CONCLUIDO', 4)]));
-  assert.deepEqual(r[40], { situacao: 'produzindo', setores: ['COLAGEM'] });
-  assert.deepEqual(r[41], { situacao: 'produzindo', setores: ['CORTE'] });
+  assert.deepEqual(r[40], { situacao: 'produzindo', setores: ['COLAGEM'], porSetor: undefined });
+  assert.deepEqual(r[41], { situacao: 'produzindo', setores: ['CORTE'], porSetor: undefined });
+});
+
+const comRoteiro = (pedido: string, etapas: [string, 'f' | 'a' | ''][]): CardProducao => {
+  const feitas = etapas.filter(([, e]) => e === 'f').length;
+  return {
+    ...ordem(pedido, etapas.find(([, e]) => e !== 'f')?.[0] ?? 'LOGÍSTICA', feitas === etapas.length ? 'CONCLUIDO' : 'AGUARDANDO', feitas),
+    etapas: etapas.map(([coluna, e]) => ({ coluna, feita: e === 'f', aberta: e === 'a' })),
+  };
+};
+
+test('bolinhas: feito, onde está agora e o que falta', () => {
+  const r = andamentoPorPedido(quadro([comRoteiro('PD 00050', [['CORTE', 'f'], ['PINTURA', 'f'], ['COLAGEM', ''], ['EXPEDIÇÃO', ''], ['LOGÍSTICA', '']])]));
+  assert.deepEqual(r[50].porSetor, { corte: 'ok', pintura: 'ok', colagem: 'andamento', expedicao: 'nao', logistica: 'nao' });
+});
+
+test('bolinhas: pedido que não começou fica todo cinza', () => {
+  const r = andamentoPorPedido(quadro([], [comRoteiro('PD 00051', [['CORTE/DOBRA', ''], ['EXPEDIÇÃO', '']])]));
+  assert.deepEqual(r[51].porSetor, { corte: 'nao', expedicao: 'nao' });
+});
+
+test('bolinhas: setor de várias ordens só fica ok quando todas terminam', () => {
+  const r = andamentoPorPedido(quadro(
+    [comRoteiro('PD 00052', [['CORTE', 'f'], ['EXPEDIÇÃO', '']])],
+    [comRoteiro('PD 00052', [['CORTE/FORRO', ''], ['EXPEDIÇÃO', '']])],
+  ));
+  assert.deepEqual(r[52].porSetor, { corte: 'ok', expedicao: 'andamento', corteForro: 'nao' });
 });
