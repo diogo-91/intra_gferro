@@ -327,7 +327,7 @@ export const ProgramacaoVisaoGeral: React.FC<{ dados: ProgramacaoDoMes; nomeDoMe
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#66635d]">
         <p>
-          {doPeriodo.some((s) => !s.salva) && 'Semana ainda não gravada pode mudar.'}
+          {doPeriodo.some((s) => !s.salva) && 'Semana ainda não gravada pode receber pedido novo.'}
           {!semana && dados.semanasOcultas.length > 0 && ` Semanas encerradas não entram no total (${dados.semanasOcultas.join(', ')}).`}
         </p>
         {semana && (

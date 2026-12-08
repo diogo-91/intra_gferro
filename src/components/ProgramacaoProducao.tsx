@@ -799,7 +799,7 @@ export const ProgramacaoProducao: React.FC = () => {
                   {semana.salva ? (
                     <><b>Semana gravada</b>{semana.salva.por ? ` por ${semana.salva.por}` : ''} em {new Date(semana.salva.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}. O agente não muda mais os pedidos dela; você continua editando na tabela do dia.</>
                   ) : (
-                    <><b>Calculada pelo agente</b> e ainda não gravada: pode mudar quando a carteira mudar. Grave para fixar (qualquer edição na tabela do dia também grava).</>
+                    <><b>Calculada pelo agente</b>: cada pedido fica no seu dia, e pedido novo liberado entra onde houver espaço. Grave para fechar a semana (qualquer edição na tabela do dia também grava).</>
                   )}
                 </p>
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
