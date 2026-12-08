@@ -155,6 +155,8 @@ export interface GrupoProgramacao {
 export interface PedidoProgramado extends Omit<PedidoDoDia, 'parte' | 'aReceberNoDia' | 'foraDaCarteira'> {
   rota: string;
   dataEmissao: string;
+  /** Consumo sem margem: "bobina:TR40", "bobinaForro:Branco", "forroPvc:Cumaru", "eps", "pir", "cola", "tinta:Branco". */
+  consumo?: Record<string, number>;
 }
 
 export interface SemanaProgramada {

@@ -28,6 +28,7 @@ import {
 import { ProgramacaoCargas, type VisaoDaCarteira } from './ProgramacaoCargas';
 import { ProgramacaoIncluirPedido } from './ProgramacaoIncluirPedido';
 import { ProgramacaoRegras } from './ProgramacaoRegras';
+import { ProgramacaoVisaoGeral } from './ProgramacaoVisaoGeral';
 
 // Dashboard > Programação: a proposta de programação de produção do agente de PCP, calculada pelo serviço de pedidos
 // (nomus-local) com a carteira do Nomus e as regras da GFERRO (encher a capacidade de cada dia, 30% antigos × 70% novos,
@@ -468,6 +469,8 @@ export const ProgramacaoProducao: React.FC = () => {
   const [ocupado, setOcupado] = useState(false);
   const [recado, setRecado] = useState<{ erro: boolean; texto: string } | null>(null);
   const [verRegras, setVerRegras] = useState(false);
+  /** A tela abre na visão geral do material; a programação (semanas e dias) fica na outra aba. */
+  const [aba, setAba] = useState<'material' | 'programacao'>('material');
   /** Período escolhido para o relatório; null = acompanha o dia aberto na tela. */
   const [periodoEscolhido, setPeriodoEscolhido] = useState<{ de: string; ate: string } | null>(null);
   const [gerando, setGerando] = useState(false);
@@ -644,6 +647,8 @@ export const ProgramacaoProducao: React.FC = () => {
           <button type="button" onClick={() => carregar(mes)} disabled={carregando} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
             <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} aria-hidden="true" /> Recalcular
           </button>
+          {aba === 'programacao' && (
+          <>
           <button type="button" onClick={() => setVerRegras(true)} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" /> Regras
           </button>
@@ -661,10 +666,18 @@ export const ProgramacaoProducao: React.FC = () => {
               {gerando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />} Gerar relatório completo
             </button>
           </div>
+          </>
+          )}
         </div>
       </header>
 
-      {p && (
+      <div className="flex gap-5 border-b border-[#e3e7ef] text-sm font-bold print:hidden" role="tablist">
+        {([['material', 'Material'], ['programacao', 'Programação']] as const).map(([id, nome]) => (
+          <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`-mb-px border-b-2 px-1 py-2 ${aba === id ? 'border-[#0b5fd6] text-[#0b5fd6]' : 'border-transparent text-[#566179] hover:text-[#0b1f4a]'}`}>{nome}</button>
+        ))}
+      </div>
+
+      {p && aba === 'programacao' && (
         <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
           {[
             'capacidade cheia todo dia',
@@ -689,7 +702,16 @@ export const ProgramacaoProducao: React.FC = () => {
         </div>
       )}
 
-      {dados && (
+      {dados && aba === 'material' && (
+        <ProgramacaoVisaoGeral
+          key={dados.mes}
+          dados={dados}
+          nomeDoMes={meses.find((m) => m.id === dados.mes)?.nome ?? dados.mes}
+          aoAbrirSemana={(i) => { setSemanaSel(i); setDiaSel(0); setPeriodoEscolhido(null); setAba('programacao'); }}
+        />
+      )}
+
+      {dados && aba === 'programacao' && (
         <>
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Indicador rotulo="Pedidos programados no mês" valor={num(totalMes.pedidos)} detalhe={`${dados.semanas.length} semanas · ${num(totalMes.m2)} m² de telha`} />
