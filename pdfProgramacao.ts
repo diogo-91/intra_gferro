@@ -176,7 +176,7 @@ function desenharCorte(doc: PDFDoc, { programacao, dia }: DiaDoRelatorio) {
   const x = doc.page.margins.left;
   doc.font('Helvetica-Bold').fontSize(17).fillColor(AZUL).text(`Lista de Corte — ${nomeDoDia(dia.corte)}, ${dataBr(dia.corte)}`, x, doc.page.margins.top);
   doc.font('Helvetica').fontSize(9).fillColor(CINZA).text(
-    `Para a produção de ${diaComNome(dia.dia)}, e o que adianta dos dias seguintes · relatório gerado em ${dataHora(new Date().toISOString())}${programacao.ultimaSync ? ` · carteira de ${dataHora(programacao.ultimaSync)}` : ''}`,
+    `Para a produção de ${diaComNome(dia.dia)} · relatório gerado em ${dataHora(new Date().toISOString())}${programacao.ultimaSync ? ` · carteira de ${dataHora(programacao.ultimaSync)}` : ''}`,
     x,
     doc.y + 3,
   );

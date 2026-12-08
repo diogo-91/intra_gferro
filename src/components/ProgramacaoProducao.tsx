@@ -187,7 +187,7 @@ const Adiantados: React.FC<{ dia: DiaProgramado }> = ({ dia }) => {
   if (!etapas.length) return null;
   return (
     <Cartao>
-      <h4 className="text-sm font-bold">Adiantar neste dia <span className="font-medium text-[#566179]">(pedidos dos próximos dias, para o setor não ficar parado)</span></h4>
+      <h4 className="text-sm font-bold">Adiantar neste dia <span className="font-medium text-[#566179]">(pedidos dos próximos dias desta semana, para o setor não ficar parado)</span></h4>
       <div className="mt-3 grid gap-4 lg:grid-cols-3">
         {etapas.map((e) => {
           const bobina = e.lista.reduce((t, a) => t + a.bobinaKg, 0);
@@ -260,7 +260,7 @@ const CorteSeparado: React.FC<{ dia: DiaProgramado }> = ({ dia }) => (
   <div className="space-y-3">
     <Cartao>
       <h3 className="text-lg font-black">Corte de {nomeDoDia(dia.corte).toLowerCase()}, {dataBr(dia.corte)}</h3>
-      <p className="mt-1 text-sm text-[#566179]">Só corte. Atende a produção de {rotuloCurto(dia.dia)} e, com folga, adianta os dias seguintes.</p>
+      <p className="mt-1 text-sm text-[#566179]">Só corte, para a produção de {rotuloCurto(dia.dia)}.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {QUADROS_DE_CORTE.map(([setor, nome]) => {
           const u = dia.setores[setor];
@@ -783,7 +783,7 @@ export const ProgramacaoProducao: React.FC = () => {
                 <h2 className="text-base font-bold">Capacidade da semana por setor</h2>
                 <p className="mb-3 text-xs text-[#566179]">
                   Metros programados frente à capacidade × {semana.dias.length} dias úteis (sem feriados). O setor perto de 100% é o gargalo.
-                  {semana.dias.length > 0 && ` O corte é adiantado em 1 dia útil: a produção desta semana é cortada de ${rotuloCurto(semana.dias[0].corte)} a ${rotuloCurto(semana.dias[semana.dias.length - 1].corte)}. Com folga, corte e pintura adiantam os dias seguintes.`}
+                  {semana.dias.length > 0 && ` O corte é adiantado em 1 dia útil: a produção desta semana é cortada de ${rotuloCurto(semana.dias[0].corte)} a ${rotuloCurto(semana.dias[semana.dias.length - 1].corte)}. Com folga, corte e pintura adiantam os dias seguintes da mesma semana.`}
                 </p>
                 <BarrasSetores setores={semana.setores} />
               </Cartao>
@@ -829,7 +829,7 @@ export const ProgramacaoProducao: React.FC = () => {
                     >
                       <b className="block">{nomeDoDia(d.dia)} {diaCurto(d.dia)}</b>
                       <span className="block text-[11px] font-semibold text-[#8a5a00]">
-                        {d.corteNesteDia === undefined ? `corte ${rotuloCurto(d.corte)}` : d.corteNesteDia ? `corta ${d.corteNesteDia.linhas.corte.length} ped · ${num(d.corteNesteDia.setores.corte.m2)} m` : 'sem corte neste dia'}
+                        {d.corteNesteDia === undefined ? `corte ${rotuloCurto(d.corte)}` : d.corteNesteDia ? d.corteNesteDia.linhas.corte.length ? `corta ${d.corteNesteDia.linhas.corte.length} ped · ${num(d.corteNesteDia.setores.corte.m2)} m` : 'sem telha para cortar' : 'sem corte neste dia'}
                       </span>
                       <span className="block text-xs text-[#566179]">produz {d.pedidos.length} ped · {num(d.m2)} m²</span>
                       <span className="block text-xs text-[#566179]">cola {num(d.setores.colagem.m2)} m · pinta {num(d.setores.pintura.m2)} m</span>
