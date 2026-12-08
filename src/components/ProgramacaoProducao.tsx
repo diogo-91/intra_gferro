@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, CalendarRange, Factory, FileDown, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Factory, FileDown, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
 import {
   ETAPAS_ADIANTADAS,
   SETORES,
@@ -50,21 +50,21 @@ function mesesDisponiveis(): { id: string; nome: string }[] {
 // ---- Peças ----
 
 const Cartao: React.FC<{ className?: string; children: React.ReactNode }> = ({ className = '', children }) => (
-  <div className={`rounded-2xl border border-[#edf0f6] bg-white p-5 text-[#0b1f4a] shadow-sm ${className}`}>{children}</div>
+  <div className={`rounded-md border border-[#ebe8e1] bg-white p-5 text-[#141414] ${className}`}>{children}</div>
 );
 
 const Indicador: React.FC<{ rotulo: string; valor: string; detalhe?: string; alerta?: boolean }> = ({ rotulo, valor, detalhe, alerta }) => (
-  <div className={`rounded-2xl border border-t-4 bg-gradient-to-b to-white p-4 text-[#0b1f4a] shadow-sm ${alerta ? 'border-[#f6c9cf] border-t-[#e8243c] from-[#fde8ea]' : 'border-[#cfe0fb] border-t-[#0b5fd6] from-[#e4efff]'}`}>
-    <small className="block text-xs font-semibold text-[#566179]">{rotulo}</small>
-    <strong className={`mt-1 block text-2xl font-black tabular-nums leading-tight ${alerta ? 'text-[#d4162f]' : ''}`}>{valor}</strong>
-    {detalhe && <span className="mt-0.5 block text-xs text-[#566179]">{detalhe}</span>}
+  <div className={`rounded-md border bg-white p-4 text-[#141414] ${alerta ? 'border-[#e8243c]' : 'border-[#d9d5cb]'}`}>
+    <small className="block text-xs font-semibold text-[#5f5b53]">{rotulo}</small>
+    <strong className={`mt-1 block text-[26px] font-extrabold tabular-nums leading-tight tracking-tight ${alerta ? 'text-[#d4162f]' : ''}`}>{valor}</strong>
+    {detalhe && <span className="mt-0.5 block text-xs text-[#5f5b53]">{detalhe}</span>}
   </div>
 );
 
 function corDaBarra(ocupacao: number) {
   if (ocupacao > 100) return 'bg-[#e8243c]';
-  if (ocupacao >= 95) return 'bg-[#f59a14]';
-  return 'bg-[#0b5fd6]';
+  if (ocupacao >= 95) return 'bg-yellow-400';
+  return 'bg-[#141414]';
 }
 
 const BarrasSetores: React.FC<{ setores: UsoDosSetores; compacto?: boolean; rotulos?: Partial<Record<string, string>> }> = ({ setores, compacto, rotulos }) => (
@@ -74,13 +74,13 @@ const BarrasSetores: React.FC<{ setores: UsoDosSetores; compacto?: boolean; rotu
       return (
         <div key={id} title={`${nome}: ${num(u.m2)} de ${num(u.capacidade)} m`}>
           <div className="flex items-baseline justify-between gap-2 text-xs">
-            <span className="font-bold">{nome}{rotulos?.[id] && <span className="font-medium text-[#566179]"> · {rotulos[id]}</span>}</span>
-            <span className={`font-bold tabular-nums ${u.ocupacao >= 95 ? 'text-[#b45309]' : 'text-[#566179]'}`}>{num(u.ocupacao, 0)}%</span>
+            <span className="font-bold">{nome}{rotulos?.[id] && <span className="font-medium text-[#5f5b53]"> · {rotulos[id]}</span>}</span>
+            <span className={`font-bold tabular-nums ${u.ocupacao >= 95 ? 'text-[#b45309]' : 'text-[#5f5b53]'}`}>{num(u.ocupacao, 0)}%</span>
           </div>
-          <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#e6e9f0]">
+          <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#e8e5de]">
             <i className={`block h-full rounded-full ${corDaBarra(u.ocupacao)}`} style={{ width: `${Math.min(100, u.ocupacao)}%` }} />
           </div>
-          <span className="mt-0.5 block text-[11px] tabular-nums text-[#566179]">{num(u.m2)} / {num(u.capacidade)} m</span>
+          <span className="mt-0.5 block text-[11px] tabular-nums text-[#5f5b53]">{num(u.m2)} / {num(u.capacidade)} m</span>
         </div>
       );
     })}
@@ -88,9 +88,9 @@ const BarrasSetores: React.FC<{ setores: UsoDosSetores; compacto?: boolean; rotu
 );
 
 const ListaQtd: React.FC<{ titulo: string; total: string; itens: { nome: string; quantidade: number }[]; unidade: string; casas?: number }> = ({ titulo, total, itens, unidade, casas = 0 }) => (
-  <div className="rounded-xl bg-[#f6f8fc] p-3">
+  <div className="rounded-md bg-[#f6f5f1] p-3">
     <div className="flex items-baseline justify-between gap-2">
-      <span className="text-xs font-bold text-[#566179]">{titulo}</span>
+      <span className="text-xs font-bold text-[#5f5b53]">{titulo}</span>
       <strong className="text-base font-black tabular-nums">{total}</strong>
     </div>
     {itens.length > 0 && (
@@ -124,23 +124,23 @@ const Grupos: React.FC<{ semana: SemanaProgramada }> = ({ semana }) => {
     <Cartao>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-bold">Pedidos da semana agrupados</h2>
-        <div className="flex rounded-lg bg-[#eef2f9] p-0.5 text-xs font-bold">
+        <div className="flex rounded bg-[#f1efe9] p-0.5 text-xs font-bold">
           {([['porRegiao', 'Rota / região'], ['porPerfil', 'Perfil'], ['porCor', 'Cor']] as const).map(([id, rotulo]) => (
-            <button key={id} type="button" onClick={() => setAba(id)} className={`rounded-md px-3 py-1.5 ${aba === id ? 'bg-white text-[#0b5fd6] shadow-sm' : 'text-[#566179]'}`}>{rotulo}</button>
+            <button key={id} type="button" onClick={() => setAba(id)} className={`rounded-md px-3 py-1.5 ${aba === id ? 'bg-white text-[#141414]' : 'text-[#5f5b53]'}`}>{rotulo}</button>
           ))}
         </div>
       </div>
-      <div className="mt-3 divide-y divide-[#edf0f6]">
+      <div className="mt-3 divide-y divide-[#ebe8e1]">
         {grupos.map((g) => (
           <div key={g.nome} className="grid grid-cols-1 gap-1 py-2 text-sm md:grid-cols-[220px_1fr]">
             <div>
               <b>{g.nome}</b>
-              <span className="block text-xs text-[#566179]">{g.pedidos.length} pedidos · {num(g.bobinaKg)} kg · {num(g.metros)} m²</span>
+              <span className="block text-xs text-[#5f5b53]">{g.pedidos.length} pedidos · {num(g.bobinaKg)} kg · {num(g.metros)} m²</span>
             </div>
-            <div className="text-xs leading-relaxed text-[#2b3550]">
+            <div className="text-xs leading-relaxed text-[#33312c]">
               {[...g.pedidos].sort((a, b) => a.codigo.localeCompare(b.codigo)).map((p) => (
                 <span key={p.codigo} className="mr-1.5 inline-block" title={`${p.cliente} · ${num(p.bobinaKg)} kg`}>
-                  {p.codigo.replace('PD ', '')}{aba === 'porRegiao' && p.rota ? <span className="text-[#8a93a8]"> r{p.rota}</span> : null}
+                  {p.codigo.replace('PD ', '')}{aba === 'porRegiao' && p.rota ? <span className="text-[#97938a]"> r{p.rota}</span> : null}
                 </span>
               ))}
             </div>
@@ -167,7 +167,7 @@ interface Edicao {
 
 
 const BotaoIcone: React.FC<{ rotulo: string; desativado?: boolean; onClick: () => void; children: React.ReactNode }> = ({ rotulo, desativado, onClick, children }) => (
-  <button type="button" title={rotulo} aria-label={rotulo} disabled={desativado} onClick={onClick} className="rounded border border-neutral-200 bg-white p-1 hover:border-[#0b5fd6] disabled:opacity-30">{children}</button>
+  <button type="button" title={rotulo} aria-label={rotulo} disabled={desativado} onClick={onClick} className="rounded border border-neutral-200 bg-white p-1 hover:border-[#141414] disabled:opacity-30">{children}</button>
 );
 
 const SEM_FILTRO = { busca: '', rota: '', perfil: '', cor: '', tipo: '' };
@@ -193,21 +193,21 @@ const Adiantados: React.FC<{ dia: DiaProgramado }> = ({ dia }) => {
   if (!etapas.length) return null;
   return (
     <Cartao>
-      <h4 className="text-sm font-bold">Adiantar neste dia <span className="font-medium text-[#566179]">(pedidos dos próximos dias desta semana, para o setor não ficar parado)</span></h4>
+      <h4 className="text-sm font-bold">Adiantar neste dia <span className="font-medium text-[#5f5b53]">(pedidos dos próximos dias desta semana, para o setor não ficar parado)</span></h4>
       <div className="mt-3 grid gap-4 lg:grid-cols-3">
         {etapas.map((e) => {
           const bobina = e.lista.reduce((t, a) => t + a.bobinaKg, 0);
           return (
             <div key={e.id}>
               <p className="text-xs font-bold">{e.nome} · {rotuloCurto(e.quando)}</p>
-              <p className="text-[11px] text-[#566179]">{e.lista.length} pedidos · {num(e.lista.reduce((t, a) => t + a.m, 0))} m{bobina > 0 && ` · ${num(bobina)} kg de bobina`}</p>
-              <ul className="mt-1.5 max-h-56 divide-y divide-[#edf0f6] overflow-y-auto text-xs print:max-h-none">
+              <p className="text-[11px] text-[#5f5b53]">{e.lista.length} pedidos · {num(e.lista.reduce((t, a) => t + a.m, 0))} m{bobina > 0 && ` · ${num(bobina)} kg de bobina`}</p>
+              <ul className="mt-1.5 max-h-56 divide-y divide-[#ebe8e1] overflow-y-auto text-xs print:max-h-none">
                 {e.lista.map((a) => (
                   <li key={`${a.numero}-${a.parte?.numero ?? 0}`} className="flex items-center gap-2 py-1" title={a.cliente}>
                     <b className="whitespace-nowrap">{a.codigo}{a.parte && ` (${a.parte.numero}/${a.parte.de})`}</b>
-                    <span className="min-w-0 flex-1 truncate text-[#566179]">{a.cliente}</span>
+                    <span className="min-w-0 flex-1 truncate text-[#5f5b53]">{a.cliente}</span>
                     <span className="whitespace-nowrap tabular-nums">{num(a.m)} m</span>
-                    <span className="whitespace-nowrap text-[#8a93a8]">de {diaCurto(a.producao)}</span>
+                    <span className="whitespace-nowrap text-[#97938a]">de {diaCurto(a.producao)}</span>
                   </li>
                 ))}
               </ul>
@@ -231,20 +231,20 @@ const TabelasDeCorte: React.FC<{ lista: ListaDeCorte }> = ({ lista }) => (
       return lista[setor].length > 0 && (
       <Cartao key={setor} className="overflow-hidden p-0">
         <h4 className="px-5 pt-4 text-sm font-bold">
-          {nome} <span className="font-medium text-[#566179]">({lista[setor].length} pedidos · {num(lista[setor].reduce((t, l) => t + l.m, 0))} m{comBobina && ` · ${num(kg)} kg de ${bobina}`})</span>
+          {nome} <span className="font-medium text-[#5f5b53]">({lista[setor].length} pedidos · {num(lista[setor].reduce((t, l) => t + l.m, 0))} m{comBobina && ` · ${num(kg)} kg de ${bobina}`})</span>
         </h4>
         <div className="mt-2 max-h-96 overflow-auto print:max-h-none">
           <table className="w-full min-w-[720px] text-left text-xs">
-            <thead className="bg-[#f6f8fc] text-[11px] uppercase tracking-wide text-[#566179]">
+            <thead className="bg-[#f6f5f1] text-[11px] uppercase tracking-wide text-[#5f5b53]">
               <tr>
                 <th className="px-3 py-2">#</th><th className="px-2 py-2">Pedido</th><th className="px-2 py-2">Cliente</th><th className="px-2 py-2">Perfil</th><th className="px-2 py-2">Cor</th>
                 <th className="px-2 py-2 text-right">Metros</th>{comBobina && <th className="px-2 py-2 text-right">{bobina} (kg)</th>}<th className="px-3 py-2">Produção</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#edf0f6]">
+            <tbody className="divide-y divide-[#ebe8e1]">
               {lista[setor].map((l, i) => (
                 <tr key={`${l.numero}-${l.parte?.numero ?? 0}`}>
-                  <td className="px-3 py-1.5 tabular-nums text-[#8a93a8]">{i + 1}</td>
+                  <td className="px-3 py-1.5 tabular-nums text-[#97938a]">{i + 1}</td>
                   <td className="whitespace-nowrap px-2 py-1.5 font-bold">{l.codigo}{l.parte && ` (${l.parte.numero}/${l.parte.de})`}</td>
                   <td className="max-w-[220px] truncate px-2 py-1.5" title={l.cliente}>{l.cliente}</td>
                   <td className="px-2 py-1.5">{l.perfil}</td>
@@ -271,15 +271,15 @@ const CorteSeparado: React.FC<{ dia: DiaProgramado }> = ({ dia }) => (
   <div className="space-y-3">
     <Cartao>
       <h3 className="text-lg font-black">Corte de {nomeDoDia(dia.corte).toLowerCase()}, {dataBr(dia.corte)}</h3>
-      <p className="mt-1 text-sm text-[#566179]">Só corte, para a produção de {rotuloCurto(dia.dia)}.</p>
+      <p className="mt-1 text-sm text-[#5f5b53]">Só corte, para a produção de {rotuloCurto(dia.dia)}.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {QUADROS_DE_CORTE.map(([setor, nome]) => {
           const u = dia.setores[setor];
           return (
             <div key={setor}>
               <div className="flex justify-between text-xs font-bold"><span>{nome}</span><span>{num(u.ocupacao)}%</span></div>
-              <div className="mt-1 h-2 rounded-full bg-[#eef2f9]"><div className={`h-2 rounded-full ${corDaBarra(u.ocupacao)}`} style={{ width: `${Math.min(100, u.ocupacao)}%` }} /></div>
-              <span className="text-[11px] text-[#566179]">{num(u.m2)} / {num(u.capacidade)} m</span>
+              <div className="mt-1 h-2 rounded-full bg-[#f1efe9]"><div className={`h-2 rounded-full ${corDaBarra(u.ocupacao)}`} style={{ width: `${Math.min(100, u.ocupacao)}%` }} /></div>
+              <span className="text-[11px] text-[#5f5b53]">{num(u.m2)} / {num(u.capacidade)} m</span>
             </div>
           );
         })}
@@ -302,7 +302,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
     && (!filtro.cor || p.cor.split(' / ').includes(filtro.cor))
     && (!filtro.tipo || TIPOS[filtro.tipo](p)));
   const selecao = (campo: 'rota' | 'perfil' | 'cor' | 'tipo', rotulo: string, valores: string[]) => (
-    <select value={filtro[campo]} onChange={(e) => setFiltro((f) => ({ ...f, [campo]: e.target.value }))} aria-label={`Filtrar por ${campo}`} className={`rounded-lg border bg-white px-2 py-1.5 font-semibold ${filtro[campo] ? 'border-[#0b5fd6] text-[#0b5fd6]' : 'border-neutral-200'}`}>
+    <select value={filtro[campo]} onChange={(e) => setFiltro((f) => ({ ...f, [campo]: e.target.value }))} aria-label={`Filtrar por ${campo}`} className={`rounded border bg-white px-2 py-1.5 font-semibold ${filtro[campo] ? 'border-[#141414] text-[#141414]' : 'border-neutral-200'}`}>
       <option value="">{rotulo}</option>
       {valores.map((v) => <option key={v} value={v}>{v}</option>)}
     </select>
@@ -312,25 +312,25 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
       <Cartao>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="text-lg font-black">Produção de {nomeDoDia(dia.dia).toLowerCase()}, {dataBr(dia.dia)}</h3>
-          <span className="text-sm text-[#566179]">{dia.pedidos.length} pedidos · {num(dia.bobinaKg)} kg de bobina · {num(dia.m2)} m²</span>
+          <span className="text-sm text-[#5f5b53]">{dia.pedidos.length} pedidos · {num(dia.bobinaKg)} kg de bobina · {num(dia.m2)} m²</span>
         </div>
-        <p className="mt-1 text-sm">A receber na entrega: <b className="text-lg font-black text-[#0f7a45]">{moeda(dia.aReceber)}</b> <span className="text-xs text-[#566179]">(carga de {rotuloCurto(dia.carrega)})</span></p>
+        <p className="mt-1 text-sm">A receber na entrega: <b className="text-lg font-black text-[#0f7a45]">{moeda(dia.aReceber)}</b> <span className="text-xs text-[#5f5b53]">(carga de {rotuloCurto(dia.carrega)})</span></p>
         <ol className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
           <li className="rounded-full bg-[#fff4d6] px-2.5 py-1 text-[#8a5a00]">1. Corte: {nomeDoDia(dia.corte).toLowerCase()}, {diaCurto(dia.corte)}</li>
-          <li className="text-[#8a93a8]" aria-hidden="true">›</li>
-          <li className="rounded-full bg-[#eaf3ff] px-2.5 py-1 text-[#0b5fd6]">2. Pintura, colagem e expedição: {nomeDoDia(dia.dia).toLowerCase()}, {diaCurto(dia.dia)}</li>
-          <li className="text-[#8a93a8]" aria-hidden="true">›</li>
+          <li className="text-[#97938a]" aria-hidden="true">›</li>
+          <li className="rounded-full bg-[#fdf6d3] px-2.5 py-1 text-[#141414]">2. Pintura, colagem e expedição: {nomeDoDia(dia.dia).toLowerCase()}, {diaCurto(dia.dia)}</li>
+          <li className="text-[#97938a]" aria-hidden="true">›</li>
           <li className="rounded-full bg-[#e7f8ef] px-2.5 py-1 text-[#0f7a45]">3. Carrega: {nomeDoDia(dia.carrega).toLowerCase()}, {diaCurto(dia.carrega)}</li>
         </ol>
-        <p className="mt-1.5 text-xs text-[#566179]">Regiões: {dia.regioes.join(', ') || '—'}</p>
+        <p className="mt-1.5 text-xs text-[#5f5b53]">Regiões: {dia.regioes.join(', ') || '—'}</p>
         <div className="mt-4"><BarrasSetores setores={setoresDoDia(dia)} compacto rotulos={dia.corteNesteDia === undefined ? undefined : { corte: dia.corteNesteDia ? `para ${rotuloCurto(dia.corteNesteDia.para)}` : 'sem corte', corteForro: dia.corteNesteDia ? `para ${rotuloCurto(dia.corteNesteDia.para)}` : 'sem corte' }} /></div>
-        <h4 className="mt-5 text-sm font-bold">Material do dia <span className="font-medium text-[#566179]">(com {num(margem * 100)}% de segurança; a bobina precisa estar no corte, {nomeDoDia(dia.corte).toLowerCase()} {diaCurto(dia.corte)})</span></h4>
+        <h4 className="mt-5 text-sm font-bold">Material do dia <span className="font-medium text-[#5f5b53]">(com {num(margem * 100)}% de segurança; a bobina precisa estar no corte, {nomeDoDia(dia.corte).toLowerCase()} {diaCurto(dia.corte)})</span></h4>
         <div className="mt-2"><Materiais m={dia.materiaisComMargem} /></div>
       </Cartao>
 
       {dia.corteNesteDia && (
         <>
-          <h4 className="px-1 pt-1 text-base font-black">Cortar nesta data ({rotuloCurto(dia.dia)}) <span className="text-sm font-semibold text-[#566179]">para a produção de {rotuloCurto(dia.corteNesteDia.para)}</span></h4>
+          <h4 className="px-1 pt-1 text-base font-black">Cortar nesta data ({rotuloCurto(dia.dia)}) <span className="text-sm font-semibold text-[#5f5b53]">para a produção de {rotuloCurto(dia.corteNesteDia.para)}</span></h4>
           <TabelasDeCorte lista={dia.corteNesteDia.linhas} />
         </>
       )}
@@ -339,10 +339,10 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
 
       <Cartao className="overflow-hidden p-0">
         <div className="flex flex-wrap items-center gap-2 px-5 pt-4">
-          <Factory className="h-4 w-4 text-[#0b5fd6]" aria-hidden="true" />
-          <h4 className="text-sm font-bold">O que será produzido <span className="font-medium text-[#566179]">(na ordem de produção)</span></h4>
+          <Factory className="h-4 w-4 text-[#141414]" aria-hidden="true" />
+          <h4 className="text-sm font-bold">O que será produzido <span className="font-medium text-[#5f5b53]">(na ordem de produção)</span></h4>
           {edicao && (
-            <button type="button" onClick={() => setAdicionando((v) => !v)} aria-expanded={adicionando} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[#0b5fd6] px-2 py-1.5 text-xs font-bold text-white hover:bg-[#0a4fb8] print:hidden">
+            <button type="button" onClick={() => setAdicionando((v) => !v)} aria-expanded={adicionando} className="ml-auto inline-flex items-center gap-1.5 rounded bg-yellow-400 px-2 py-1.5 text-xs font-bold text-[#141414] hover:bg-yellow-300 print:hidden">
               {adicionando ? <X className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />} {adicionando ? 'Fechar' : 'Adicionar pedido'}
             </button>
           )}
@@ -350,8 +350,8 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
         {adicionando && edicao?.painelAdicionar}
         {visao && (
           <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-xs print:hidden">
-            <label className="flex items-center gap-1.5 rounded-lg border border-neutral-200 px-2 py-1.5">
-              <Search className="h-3.5 w-3.5 text-[#8a93a8]" aria-hidden="true" />
+            <label className="flex items-center gap-1.5 rounded border border-neutral-200 px-2 py-1.5">
+              <Search className="h-3.5 w-3.5 text-[#97938a]" aria-hidden="true" />
               <input value={filtro.busca} onChange={(e) => setFiltro((f) => ({ ...f, busca: e.target.value }))} placeholder="Pedido, cliente ou cidade" aria-label="Filtrar pedidos do dia" className="w-48 outline-none" />
             </label>
             {selecao('rota', 'Todas as rotas', opcoes(dia.pedidos, rotaDe))}
@@ -360,35 +360,35 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
             {selecao('tipo', 'Todos os pedidos', Object.keys(TIPOS))}
             {filtrando && (
               <>
-                <span className="text-[#566179]">
-                  <b className="text-[#0b1f4a]">{linhas.length} de {dia.pedidos.length}</b> · {num(linhas.reduce((t, x) => t + x.p.m2, 0))} m² · {num(linhas.reduce((t, x) => t + x.p.bobinaKg, 0))} kg · {moeda(linhas.reduce((t, x) => t + x.p.aReceberNoDia, 0))} a receber
+                <span className="text-[#5f5b53]">
+                  <b className="text-[#141414]">{linhas.length} de {dia.pedidos.length}</b> · {num(linhas.reduce((t, x) => t + x.p.m2, 0))} m² · {num(linhas.reduce((t, x) => t + x.p.bobinaKg, 0))} kg · {moeda(linhas.reduce((t, x) => t + x.p.aReceberNoDia, 0))} a receber
                 </span>
-                <button type="button" onClick={() => setFiltro(SEM_FILTRO)} className="font-bold text-[#0b5fd6]">Limpar filtros</button>
+                <button type="button" onClick={() => setFiltro(SEM_FILTRO)} className="font-bold text-[#141414]">Limpar filtros</button>
               </>
             )}
           </div>
         )}
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-xs">
-            <thead className="bg-[#f6f8fc] text-[11px] uppercase tracking-wide text-[#566179]">
+            <thead className="bg-[#f6f5f1] text-[11px] uppercase tracking-wide text-[#5f5b53]">
               <tr>
                 <th className="px-2 py-2">#</th><th className="px-2 py-2">Pedido</th><th className="px-2 py-2">Cliente</th><th className="px-2 py-2">Destino</th>
                 <th className="px-2 py-2 text-right">Rota</th><th className="px-2 py-2">Perfil</th><th className="px-2 py-2">Cor</th><th className="px-2 py-2">Prazo</th>
                 <th className="px-2 py-2 text-right">Telha (m²)</th><th className="px-2 py-2 text-right">Bobina (kg)</th><th className="px-2 py-2 text-right">A receber</th>
-                {edicao && <th className="sticky right-0 bg-[#f6f8fc] px-2 py-2 print:hidden">Editar</th>}
+                {edicao && <th className="sticky right-0 bg-[#f6f5f1] px-2 py-2 print:hidden">Editar</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#edf0f6]">
-              {filtrando && linhas.length === 0 && <tr><td colSpan={12} className="px-3 py-3 text-[#566179]">Nenhum pedido do dia com esse filtro.</td></tr>}
+            <tbody className="divide-y divide-[#ebe8e1]">
+              {filtrando && linhas.length === 0 && <tr><td colSpan={12} className="px-3 py-3 text-[#5f5b53]">Nenhum pedido do dia com esse filtro.</td></tr>}
               {linhas.map(({ p, i }) => (
-                <tr key={p.codigo} className={p.novo ? 'bg-[#eaf3ff]' : ''}>
-                  <td className="px-2 py-1 tabular-nums text-[#8a93a8]">
+                <tr key={p.codigo} className={p.novo ? 'bg-[#fdf6d3]' : ''}>
+                  <td className="px-2 py-1 tabular-nums text-[#97938a]">
                     <div className="flex items-center gap-1">
                       <span className="w-4">{i + 1}</span>
                       {edicao && !filtrando && (
                         <span className="flex flex-col print:hidden">
-                          <button type="button" title="Subir na ordem" aria-label={`Subir ${p.codigo}`} disabled={edicao.ocupado || i === 0} onClick={() => edicao.subir(i, -1)} className="rounded hover:bg-[#dbe7fb] hover:text-[#0b5fd6] disabled:invisible"><ArrowUp className="h-3 w-3" /></button>
-                          <button type="button" title="Descer na ordem" aria-label={`Descer ${p.codigo}`} disabled={edicao.ocupado || i === dia.pedidos.length - 1} onClick={() => edicao.subir(i, 1)} className="rounded hover:bg-[#dbe7fb] hover:text-[#0b5fd6] disabled:invisible"><ArrowDown className="h-3 w-3" /></button>
+                          <button type="button" title="Subir na ordem" aria-label={`Subir ${p.codigo}`} disabled={edicao.ocupado || i === 0} onClick={() => edicao.subir(i, -1)} className="rounded hover:bg-[#fbeeb0] hover:text-[#141414] disabled:invisible"><ArrowUp className="h-3 w-3" /></button>
+                          <button type="button" title="Descer na ordem" aria-label={`Descer ${p.codigo}`} disabled={edicao.ocupado || i === dia.pedidos.length - 1} onClick={() => edicao.subir(i, 1)} className="rounded hover:bg-[#fbeeb0] hover:text-[#141414] disabled:invisible"><ArrowDown className="h-3 w-3" /></button>
                         </span>
                       )}
                     </div>
@@ -396,7 +396,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
                   <td className="whitespace-nowrap px-2 py-1.5 font-bold">
                     {p.codigo}
                     {p.parte && <span className="ml-1 rounded bg-[#f59a14] px-1 py-px text-[9px] font-bold text-white" title={`Pedido maior que a capacidade de um dia, dividido em ${p.parte.de} dias; cada parte carrega no dia útil seguinte`}>PARTE {p.parte.numero}/{p.parte.de}</span>}
-                    {p.novo && <span className="ml-1 rounded bg-[#0b5fd6] px-1 py-px text-[9px] font-bold text-white">NOVO</span>}
+                    {p.novo && <span className="ml-1 rounded bg-yellow-400 px-1 py-px text-[9px] font-bold text-[#141414]">NOVO</span>}
                     {([['CORTE', p.cortadoEm], ['FORRO', p.forroCortadoEm], ['PINTURA', p.pintadoEm]] as const).map(([rotulo, em]) => em && (
                       <span key={rotulo} className="ml-1 rounded bg-[#fff4d6] px-1 py-px text-[9px] font-bold text-[#8a5a00]" title={`Etapa adiantada para ${rotuloCurto(em)}`}>{rotulo} {diaCurto(em)}</span>
                     ))}
@@ -413,11 +413,11 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
                   <td className="px-2 py-1.5 text-right tabular-nums">{num(p.bobinaKg)}</td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">
                     {p.parte && p.aReceberNoDia === 0 && p.aReceber > 0
-                      ? <span className="text-[#8a93a8]" title={`${moeda(p.aReceber)} entram na última parte`}>na última parte</span>
-                      : p.aReceberNoDia > 0 ? moeda(p.aReceberNoDia) : <span className="text-[#8a93a8]">—</span>}
+                      ? <span className="text-[#97938a]" title={`${moeda(p.aReceber)} entram na última parte`}>na última parte</span>
+                      : p.aReceberNoDia > 0 ? moeda(p.aReceberNoDia) : <span className="text-[#97938a]">—</span>}
                   </td>
                   {edicao && (
-                    <td className={`sticky right-0 whitespace-nowrap px-2 py-1 shadow-[-6px_0_6px_-6px_rgba(11,31,74,0.18)] print:hidden ${p.novo ? 'bg-[#eaf3ff]' : 'bg-white'}`}>
+                    <td className={`sticky right-0 whitespace-nowrap px-2 py-1 shadow-[-6px_0_6px_-6px_rgba(11,31,74,0.18)] print:hidden ${p.novo ? 'bg-[#fdf6d3]' : 'bg-white'}`}>
                       <div className="flex items-center gap-1">
                         <select
                           value=""
@@ -631,39 +631,38 @@ export const ProgramacaoProducao: React.FC = () => {
     (regras ? enviar('regras', 'PUT', { regras }) : enviar('regras', 'DELETE')).then((r) => r.erro);
 
   return (
-    <div className="space-y-4 pb-12 text-[#0b1f4a]">
+    <div className="space-y-4 pb-12 text-[#141414]">
       {/* Na impressão o fundo não sai, por isso o texto volta a ser escuro. */}
-      <header className="flex flex-wrap items-start justify-between gap-3 rounded-3xl bg-gradient-to-r from-[#0b2a66] to-[#0b5fd6] p-5 shadow-lg print:bg-none print:p-0 print:shadow-none">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-md border-b-4 border-yellow-400 bg-[#141414] px-5 py-4 print:border-0 print:bg-transparent print:p-0">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-black text-white print:text-[#0b1f4a]"><CalendarRange className="h-6 w-6 text-[#8fc0ff] print:text-[#0b5fd6]" aria-hidden="true" /> Programação de Produção</h1>
-          <p className="mt-1 max-w-3xl text-sm text-[#d5e4ff] print:text-[#566179]">
-            Proposta do agente de PCP com a carteira do Nomus{dados?.ultimaSync ? ` (sincronizada em ${new Date(dados.ultimaSync).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })})` : ''}.
-            O PCP pode editar à mão e gravar cada semana; nada é escrito no Nomus.
+          <h1 className="text-2xl font-extrabold tracking-tight text-white print:text-[#141414]">Programação de Produção</h1>
+          <p className="mt-0.5 text-xs text-neutral-400 print:text-[#5f5b53]">
+            Carteira do Nomus{dados?.ultimaSync ? ` sincronizada em ${new Date(dados.ultimaSync).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}. Nada é escrito no Nomus.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <select value={mes} onChange={(e) => setMes(e.target.value)} className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-bold text-[#0b5fd6]" aria-label="Mês da programação">
+          <select value={mes} onChange={(e) => setMes(e.target.value)} className="rounded border border-neutral-200 bg-white px-3 py-2 text-sm font-bold text-[#141414]" aria-label="Mês da programação">
             {meses.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
           </select>
-          <button type="button" onClick={() => carregar(mes)} disabled={carregando} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
+          <button type="button" onClick={() => carregar(mes)} disabled={carregando} className="inline-flex items-center gap-1.5 rounded border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
             <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} aria-hidden="true" /> Recalcular
           </button>
           {aba === 'programacao' && (
           <>
-          <button type="button" onClick={() => setVerRegras(true)} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
+          <button type="button" onClick={() => setVerRegras(true)} disabled={!dados} className="inline-flex items-center gap-1.5 rounded border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" /> Regras
           </button>
-          <button type="button" onClick={() => window.print()} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
+          <button type="button" onClick={() => window.print()} disabled={!dados} className="inline-flex items-center gap-1.5 rounded border border-neutral-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50">
             <Printer className="h-4 w-4" aria-hidden="true" /> Imprimir
           </button>
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#d7e3f7] bg-[#f5f9ff] py-1 pl-3 pr-1">
+          <div className="flex flex-wrap items-center gap-2 rounded border border-[#e2dfd7] bg-[#faf9f5] py-1 pl-3 pr-1">
             {([['de', 'De'], ['ate', 'até']] as const).map(([campo, rotulo]) => (
-              <label key={campo} className="flex items-center gap-1.5 text-sm font-semibold text-[#566179]">
+              <label key={campo} className="flex items-center gap-1.5 text-sm font-semibold text-[#5f5b53]">
                 {rotulo}
-                <input type="date" value={periodo[campo]} onChange={(e) => setPeriodoEscolhido({ ...periodo, [campo]: e.target.value })} className="rounded-md border border-neutral-200 bg-white px-2 py-1 text-sm font-semibold text-[#0b1f4a]" />
+                <input type="date" value={periodo[campo]} onChange={(e) => setPeriodoEscolhido({ ...periodo, [campo]: e.target.value })} className="rounded-md border border-neutral-200 bg-white px-2 py-1 text-sm font-semibold text-[#141414]" />
               </label>
             ))}
-            <button type="button" onClick={() => void gerarRelatorio()} disabled={!periodo.de || !periodo.ate || gerando} className="inline-flex items-center gap-1.5 rounded-md bg-[#0b5fd6] px-3 py-1.5 text-sm font-bold text-white hover:bg-[#0a4fb8] disabled:opacity-50">
+            <button type="button" onClick={() => void gerarRelatorio()} disabled={!periodo.de || !periodo.ate || gerando} className="inline-flex items-center gap-1.5 rounded-md bg-yellow-400 px-3 py-1.5 text-sm font-bold text-[#141414] hover:bg-yellow-300 disabled:opacity-50">
               {gerando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />} Gerar relatório completo
             </button>
           </div>
@@ -672,14 +671,14 @@ export const ProgramacaoProducao: React.FC = () => {
         </div>
       </header>
 
-      <div className="inline-flex gap-1 rounded-2xl bg-[#d9e7fd] p-1 text-sm font-bold print:hidden" role="tablist">
+      <div className="flex gap-6 border-b border-[#d9d5cb] text-sm font-bold print:hidden" role="tablist">
         {([['material', 'Material'], ['programacao', 'Programação']] as const).map(([id, nome]) => (
-          <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`rounded-xl px-5 py-2 ${aba === id ? 'bg-[#0b5fd6] text-white shadow' : 'text-[#0b3d91] hover:bg-white/70'}`}>{nome}</button>
+          <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`-mb-px border-b-[3px] pb-2 pt-1 ${aba === id ? 'border-yellow-400 text-[#141414]' : 'border-transparent text-[#97938a] hover:text-[#141414]'}`}>{nome}</button>
         ))}
       </div>
 
       {p && aba === 'programacao' && (
-        <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+        <p className="text-[11px] leading-relaxed text-[#5f5b53]">
           {[
             'capacidade cheia todo dia',
             `referência de ${num(p.bobinaKgPorSemana / 1000)} t de bobina por semana`,
@@ -687,19 +686,19 @@ export const ProgramacaoProducao: React.FC = () => {
             `mínimo ${num(p.minimoComRecebivel * 100)}% com recebível`,
             ...SETORES.map((s) => `${s.nome} ${num(p.capacidadeDiaria[s.id])} m/dia`),
             `material +${num(p.margemDeMaterial * 100)}%`,
-          ].map((t) => <span key={t} className="rounded-full bg-[#eef2f9] px-2.5 py-1 text-[#2b3550]">{t}</span>)}
-        </div>
+          ].join(' · ')}
+        </p>
       )}
 
       {erro && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {erro}
         </div>
       )}
 
       {carregando && !dados && (
-        <div className="flex items-center gap-2 rounded-xl bg-white px-4 py-6 text-sm text-[#566179] shadow-sm">
-          <Loader2 className="h-5 w-5 animate-spin text-[#0b5fd6]" aria-hidden="true" /> Calculando a programação com a carteira do Nomus...
+        <div className="flex items-center gap-2 rounded-md bg-white px-4 py-6 text-sm text-[#5f5b53]">
+          <Loader2 className="h-5 w-5 animate-spin text-[#141414]" aria-hidden="true" /> Calculando a programação com a carteira do Nomus...
         </div>
       )}
 
@@ -721,14 +720,14 @@ export const ProgramacaoProducao: React.FC = () => {
             <Indicador rotulo="Logística estimada" valor={moeda(totalMes.diesel)} detalhe={`${totalMes.viagens} viagens · ${num(totalMes.km)} km · pedágio pendente`} />
           </section>
           {dados.carteira.sobraPedidos > 0 && (
-            <p className="text-xs text-[#566179]">
+            <p className="text-xs text-[#5f5b53]">
               Ficam para depois: <b>{dados.carteira.sobraPedidos} pedidos</b> ({num(dados.carteira.sobraBobinaKg / 1000, 1)} t de bobina).
               {dados.semanasOcultas.length > 0 && ` Semanas encerradas não aparecem (${dados.semanasOcultas.join(', ')}).`}
             </p>
           )}
 
           {dados.semanas.length === 0 && (
-            <Cartao><p className="text-sm text-[#566179]">Não há semanas a programar neste mês (as semanas encerradas não são recalculadas).</p></Cartao>
+            <Cartao><p className="text-sm text-[#5f5b53]">Não há semanas a programar neste mês (as semanas encerradas não são recalculadas).</p></Cartao>
           )}
 
           {dados.semanas.length > 0 && (
@@ -738,10 +737,10 @@ export const ProgramacaoProducao: React.FC = () => {
                   key={s.nome}
                   type="button"
                   onClick={() => { setSemanaSel(i); setDiaSel(0); setRecado(null); setPeriodoEscolhido(null); }}
-                  className={`shrink-0 rounded-xl border px-4 py-2 text-left text-sm transition ${i === semanaSel ? 'border-[#0b5fd6] bg-[#0b5fd6] text-white shadow' : 'border-[#e3e7ef] bg-white hover:border-[#0b5fd6]'}`}
+                  className={`shrink-0 rounded-md border px-4 py-2 text-left text-sm transition ${i === semanaSel ? 'border-[#141414] bg-[#141414] text-white' : 'border-[#e2dfd7] bg-white hover:border-[#141414]'}`}
                 >
-                  <b className="block">{s.nome.split(' (')[0]}{s.salva && <span className={`ml-1.5 rounded px-1 py-px text-[9px] font-bold ${i === semanaSel ? 'bg-white text-[#0f7a45]' : 'bg-[#0f7a45] text-white'}`}>GRAVADA</span>}{s.emAndamento && <span className={`ml-1.5 rounded px-1 py-px text-[9px] font-bold ${i === semanaSel ? 'bg-white text-[#0b5fd6]' : 'bg-[#f59a14] text-white'}`}>EM ANDAMENTO</span>}</b>
-                  <span className={`text-xs ${i === semanaSel ? 'text-blue-100' : 'text-[#566179]'}`}>{s.nome.match(/\((.*)\)/)?.[1]} · {s.pedidos.length} ped · {num(s.ocupacao)}%</span>
+                  <b className="block">{s.nome.split(' (')[0]}{s.salva && <span className={`ml-1.5 rounded px-1 py-px text-[9px] font-bold ${i === semanaSel ? 'bg-white text-[#0f7a45]' : 'bg-[#0f7a45] text-white'}`}>GRAVADA</span>}{s.emAndamento && <span className={`ml-1.5 rounded px-1 py-px text-[9px] font-bold ${i === semanaSel ? 'bg-yellow-400 text-[#141414]' : 'bg-[#f59a14] text-white'}`}>EM ANDAMENTO</span>}</b>
+                  <span className={`text-xs ${i === semanaSel ? 'text-neutral-400' : 'text-[#5f5b53]'}`}>{s.nome.match(/\((.*)\)/)?.[1]} · {s.pedidos.length} ped · {num(s.ocupacao)}%</span>
                 </button>
               ))}
             </nav>
@@ -749,7 +748,7 @@ export const ProgramacaoProducao: React.FC = () => {
 
           {semana && (
             <>
-              <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${semana.salva ? 'border-[#b7e4cb] bg-[#effaf4]' : 'border-[#d7e3f7] bg-[#f5f9ff]'}`}>
+              <div className={`flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm ${semana.salva ? 'border-[#b7e4cb] bg-[#effaf4]' : 'border-[#e2dfd7] bg-[#faf9f5]'}`}>
                 <p>
                   {semana.salva ? (
                     <><b>Semana gravada</b>{semana.salva.por ? ` por ${semana.salva.por}` : ''} em {new Date(semana.salva.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}. O agente não muda mais os pedidos dela; você continua editando na tabela do dia.</>
@@ -758,13 +757,13 @@ export const ProgramacaoProducao: React.FC = () => {
                   )}
                 </p>
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
-                  {ocupado && <Loader2 className="h-4 w-4 animate-spin text-[#0b5fd6]" aria-label="Gravando" />}
+                  {ocupado && <Loader2 className="h-4 w-4 animate-spin text-[#141414]" aria-label="Gravando" />}
                   {semana.salva ? (
-                    <button type="button" onClick={() => void voltarAoAutomatico()} disabled={ocupado} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 font-semibold hover:bg-neutral-50 disabled:opacity-50">
+                    <button type="button" onClick={() => void voltarAoAutomatico()} disabled={ocupado} className="inline-flex items-center gap-1.5 rounded border border-neutral-200 bg-white px-3 py-2 font-semibold hover:bg-neutral-50 disabled:opacity-50">
                       <Undo2 className="h-4 w-4" aria-hidden="true" /> Voltar ao automático
                     </button>
                   ) : (
-                    <button type="button" onClick={() => void alterarSemana(() => {})} disabled={ocupado} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f7a45] px-3 py-2 font-bold text-white hover:bg-[#0c6438] disabled:opacity-50">
+                    <button type="button" onClick={() => void alterarSemana(() => {})} disabled={ocupado} className="inline-flex items-center gap-1.5 rounded bg-[#0f7a45] px-3 py-2 font-bold text-white hover:bg-[#0c6438] disabled:opacity-50">
                       <Save className="h-4 w-4" aria-hidden="true" /> Gravar semana
                     </button>
                   )}
@@ -779,7 +778,7 @@ export const ProgramacaoProducao: React.FC = () => {
               </section>
 
               {semana.avisos.length > 0 && (
-                <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <div className="space-y-1.5 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                   {semana.avisos.map((a) => <p key={a} className="flex gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{a}</p>)}
                 </div>
               )}
@@ -787,23 +786,23 @@ export const ProgramacaoProducao: React.FC = () => {
               <Cartao>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="text-base font-bold">A receber por dia</h2>
-                  <span className="text-xs text-[#566179]">saldo dos pedidos, no dia em que a carga sai</span>
+                  <span className="text-xs text-[#5f5b53]">saldo dos pedidos, no dia em que a carga sai</span>
                 </div>
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full min-w-[520px] text-left text-sm">
-                    <thead className="bg-[#f6f8fc] text-[11px] uppercase tracking-wide text-[#566179]">
+                    <thead className="bg-[#f6f5f1] text-[11px] uppercase tracking-wide text-[#5f5b53]">
                       <tr><th className="px-3 py-2">Carga sai em</th><th className="px-3 py-2">Produção de</th><th className="px-3 py-2 text-right">Pedidos com valor</th><th className="px-3 py-2 text-right">A receber</th></tr>
                     </thead>
-                    <tbody className="divide-y divide-[#edf0f6]">
+                    <tbody className="divide-y divide-[#ebe8e1]">
                       {semana.dias.map((d) => (
                         <tr key={d.dia}>
                           <td className="px-3 py-1.5 font-bold">{nomeDoDia(d.carrega)} {diaCurto(d.carrega)}</td>
-                          <td className="px-3 py-1.5 text-[#566179]">{nomeDoDia(d.dia)} {diaCurto(d.dia)}</td>
+                          <td className="px-3 py-1.5 text-[#5f5b53]">{nomeDoDia(d.dia)} {diaCurto(d.dia)}</td>
                           <td className="px-3 py-1.5 text-right tabular-nums">{d.pedidos.filter((x) => x.aReceberNoDia > 0).length}</td>
                           <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{moeda(d.aReceber)}</td>
                         </tr>
                       ))}
-                      <tr className="bg-[#f6f8fc] font-bold">
+                      <tr className="bg-[#f6f5f1] font-bold">
                         <td className="px-3 py-2">Total da semana</td><td /><td />
                         <td className="px-3 py-2 text-right tabular-nums text-[#0f7a45]">{moeda(semana.dias.reduce((t, d) => t + d.aReceber, 0))}</td>
                       </tr>
@@ -814,7 +813,7 @@ export const ProgramacaoProducao: React.FC = () => {
 
               <Cartao>
                 <h2 className="text-base font-bold">Capacidade da semana por setor</h2>
-                <p className="mb-3 text-xs text-[#566179]">
+                <p className="mb-3 text-xs text-[#5f5b53]">
                   Metros programados frente à capacidade × {semana.dias.length} dias úteis (sem feriados). O setor perto de 100% é o gargalo.
                   {semana.dias.length > 0 && ` O corte é adiantado em 1 dia útil: a produção desta semana é cortada de ${rotuloCurto(semana.dias[0].corte)} a ${rotuloCurto(semana.dias[semana.dias.length - 1].corte)}. Com folga, corte e pintura adiantam os dias seguintes da mesma semana.`}
                 </p>
@@ -823,8 +822,8 @@ export const ProgramacaoProducao: React.FC = () => {
 
               <Cartao>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="flex items-center gap-2 text-base font-bold"><Package className="h-4 w-4 text-[#0b5fd6]" aria-hidden="true" /> Material da semana <span className="text-sm font-medium text-[#566179]">(com {num((p?.margemDeMaterial ?? 0.1) * 100)}% de segurança)</span></h2>
-                  <span className="text-xs text-[#566179]">sem margem: {num(semana.materiais.bobinaKg)} kg de bobina · não desconta o estoque</span>
+                  <h2 className="flex items-center gap-2 text-base font-bold"><Package className="h-4 w-4 text-[#141414]" aria-hidden="true" /> Material da semana <span className="text-sm font-medium text-[#5f5b53]">(com {num((p?.margemDeMaterial ?? 0.1) * 100)}% de segurança)</span></h2>
+                  <span className="text-xs text-[#5f5b53]">sem margem: {num(semana.materiais.bobinaKg)} kg de bobina · não desconta o estoque</span>
                 </div>
                 <div className="mt-3"><Materiais m={semana.materiaisComMargem} /></div>
               </Cartao>
@@ -834,7 +833,7 @@ export const ProgramacaoProducao: React.FC = () => {
               <Cartao className="print:hidden">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="text-base font-bold">Programação diária</h2>
-                  <span className="text-xs text-[#566179]">
+                  <span className="text-xs text-[#5f5b53]">
                     Logística da semana: {logisticaSemana.viagens} viagens · {num(logisticaSemana.km)} km · {moeda(logisticaSemana.diesel)} de diesel · pedágio pendente
                     {logisticaSemana.avaliar > 0 && <b className="text-[#d4162f]"> · {logisticaSemana.avaliar} carga(s) para avaliar transportadora</b>}
                   </span>
@@ -846,28 +845,28 @@ export const ProgramacaoProducao: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => { setDiaSel(-i - 1); setPeriodoEscolhido(null); }}
-                        className={`w-[180px] shrink-0 rounded-xl border px-3 py-2 text-left text-sm ${diaSel === -i - 1 ? 'border-[#b45309] bg-[#fff4d6]' : 'border-dashed border-[#e8c56a] bg-[#fffaf0] hover:border-[#b45309]'}`}
+                        className={`w-[180px] shrink-0 rounded-md border px-3 py-2 text-left text-sm ${diaSel === -i - 1 ? 'border-[#b45309] bg-[#fff4d6]' : 'border-dashed border-[#e8c56a] bg-[#fffaf0] hover:border-[#b45309]'}`}
                       >
                         <b className="block">{nomeDoDia(d.corte)} {diaCurto(d.corte)}</b>
                         <span className="block text-[11px] font-semibold text-[#8a5a00]">só corte</span>
-                        <span className="block text-xs text-[#566179]">{d.listaDeCorte?.corte.length ?? 0} pedidos · {num(d.setores.corte.m2)} m</span>
-                        <span className="block text-xs text-[#566179]">forro {num(d.setores.corteForro.m2)} m</span>
-                        <span className="block truncate text-[11px] text-[#8a93a8]">para {rotuloCurto(d.dia)}</span>
+                        <span className="block text-xs text-[#5f5b53]">{d.listaDeCorte?.corte.length ?? 0} pedidos · {num(d.setores.corte.m2)} m</span>
+                        <span className="block text-xs text-[#5f5b53]">forro {num(d.setores.corteForro.m2)} m</span>
+                        <span className="block truncate text-[11px] text-[#97938a]">para {rotuloCurto(d.dia)}</span>
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => { setDiaSel(i); setPeriodoEscolhido(null); }}
-                      className={`w-[180px] shrink-0 rounded-xl border px-3 py-2 text-left text-sm ${i === diaSel ? 'border-[#0b5fd6] bg-[#eaf3ff]' : 'border-[#e3e7ef] bg-white hover:border-[#0b5fd6]'}`}
+                      className={`w-[180px] shrink-0 rounded-md border px-3 py-2 text-left text-sm ${i === diaSel ? 'border-[#141414] bg-[#fdf6d3]' : 'border-[#e2dfd7] bg-white hover:border-[#141414]'}`}
                     >
                       <b className="block">{nomeDoDia(d.dia)} {diaCurto(d.dia)}</b>
                       <span className="block text-[11px] font-semibold text-[#8a5a00]">
                         {d.corteNesteDia === undefined ? `corte ${rotuloCurto(d.corte)}` : d.corteNesteDia ? d.corteNesteDia.linhas.corte.length ? `corta ${d.corteNesteDia.linhas.corte.length} ped · ${num(d.corteNesteDia.setores.corte.m2)} m` : 'sem telha para cortar' : 'sem corte neste dia'}
                       </span>
-                      <span className="block text-xs text-[#566179]">produz {d.pedidos.length} ped · {num(d.m2)} m²</span>
-                      <span className="block text-xs text-[#566179]">cola {num(d.setores.colagem.m2)} m · pinta {num(d.setores.pintura.m2)} m</span>
+                      <span className="block text-xs text-[#5f5b53]">produz {d.pedidos.length} ped · {num(d.m2)} m²</span>
+                      <span className="block text-xs text-[#5f5b53]">cola {num(d.setores.colagem.m2)} m · pinta {num(d.setores.pintura.m2)} m</span>
                       <span className="block text-xs font-bold text-[#0f7a45]">a receber {moeda(d.aReceber)}</span>
-                      <span className="block truncate text-[11px] text-[#8a93a8]">{d.regioes.join(', ')}</span>
+                      <span className="block truncate text-[11px] text-[#97938a]">{d.regioes.join(', ')}</span>
                     </button>
                     </React.Fragment>
                   ))}
@@ -889,7 +888,7 @@ export const ProgramacaoProducao: React.FC = () => {
                 ))}
               </div>
 
-              <p className="text-[11px] text-[#8a93a8]">
+              <p className="text-[11px] text-[#97938a]">
                 Logística estimada: distância em linha reta × {num(dados.logistica.fatorDeEstrada, 1)} + {dados.logistica.kmUrbanoPorEntregaExtra} km por entrega extra na mesma cidade;
                 diesel a {moeda(dados.logistica.precoDiesel)}/l e {num(dados.logistica.kmPorLitro, 1)} km/l (altere em Regras); pedágio pendente até a chave do Google Routes.
                 Uma viagem por rota em cada dia de carregamento; a capacidade dos caminhões ainda não está cadastrada.
@@ -900,8 +899,8 @@ export const ProgramacaoProducao: React.FC = () => {
       )}
 
       {(recado || (ocupado && !verRegras)) && (
-        <div role={recado?.erro ? 'alert' : 'status'} className={`fixed bottom-4 left-1/2 z-40 flex w-[min(92vw,560px)] -translate-x-1/2 items-start gap-2 rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg print:hidden ${recado?.erro ? 'border-red-200 bg-red-50 text-red-800' : 'border-[#d7e3f7] bg-white text-[#0b1f4a]'}`}>
-          {ocupado ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#0b5fd6]" aria-hidden="true" /> : recado?.erro ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : null}
+        <div role={recado?.erro ? 'alert' : 'status'} className={`fixed bottom-4 left-1/2 z-40 flex w-[min(92vw,560px)] -translate-x-1/2 items-start gap-2 rounded-md border px-4 py-3 text-sm font-semibold shadow-lg print:hidden ${recado?.erro ? 'border-red-200 bg-red-50 text-red-800' : 'border-[#e2dfd7] bg-white text-[#141414]'}`}>
+          {ocupado ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#141414]" aria-hidden="true" /> : recado?.erro ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : null}
           <span className="flex-1">{ocupado ? 'Gravando…' : recado?.texto}</span>
           {!ocupado && <button type="button" onClick={() => setRecado(null)} aria-label="Fechar aviso"><X className="h-4 w-4" /></button>}
         </div>

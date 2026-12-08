@@ -21,17 +21,17 @@ export const ProgramacaoIncluirPedido: React.FC<{
   }, [disponiveis, naSemana, busca]);
 
   return (
-    <div className="mx-5 mt-3 rounded-2xl border border-dashed border-[#0b5fd6] bg-[#f5f9ff] p-4 text-[#0b1f4a] print:hidden">
+    <div className="mx-5 mt-3 rounded-md border border-dashed border-[#141414] bg-[#faf9f5] p-4 text-[#141414] print:hidden">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-sm font-bold">Incluir pedido em {rotuloDoDia}</h4>
-        <label className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5">
-          <Search className="h-4 w-4 text-[#8a93a8]" aria-hidden="true" />
+        <label className="flex items-center gap-2 rounded border border-neutral-200 bg-white px-2.5 py-1.5">
+          <Search className="h-4 w-4 text-[#97938a]" aria-hidden="true" />
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Pedido, cliente ou cidade" className="w-56 text-sm outline-none" aria-label="Buscar pedido para incluir" />
         </label>
       </div>
-      <div className="mt-2 max-h-64 overflow-auto rounded-lg bg-white">
+      <div className="mt-2 max-h-64 overflow-auto rounded bg-white">
         <table className="w-full min-w-[720px] text-left text-xs">
-          <tbody className="divide-y divide-[#edf0f6]">
+          <tbody className="divide-y divide-[#ebe8e1]">
             {encontrados.slice(0, 60).map((p) => {
               const presoEmOutra = Boolean(p.onde?.gravada);
               return (
@@ -42,14 +42,14 @@ export const ProgramacaoIncluirPedido: React.FC<{
                   <td className="whitespace-nowrap px-3 py-1.5">prazo {dataBr(p.prazo)}</td>
                   <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums">{num(p.m2)} m² · {num(p.bobinaKg)} kg</td>
                   <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums">{moeda(p.aReceber)}</td>
-                  <td className="whitespace-nowrap px-3 py-1.5 text-[#8a93a8]">{p.onde ? `${presoEmOutra ? 'gravado na' : 'está na'} ${p.onde.nome}` : ''}</td>
+                  <td className="whitespace-nowrap px-3 py-1.5 text-[#97938a]">{p.onde ? `${presoEmOutra ? 'gravado na' : 'está na'} ${p.onde.nome}` : ''}</td>
                   <td className="px-3 py-1.5 text-right">
                     <button
                       type="button"
                       disabled={ocupado}
                       title={presoEmOutra ? `Tirar da ${p.onde?.nome} e pôr em ${rotuloDoDia}` : `Incluir em ${rotuloDoDia}`}
                       onClick={() => aoIncluir(p)}
-                      className="inline-flex items-center gap-1 rounded-md bg-[#0b5fd6] px-2 py-1 font-bold text-white disabled:bg-neutral-300"
+                      className="inline-flex items-center gap-1 rounded-md bg-yellow-400 px-2 py-1 font-bold text-[#141414] disabled:bg-neutral-300"
                     >
                       <Plus className="h-3 w-3" aria-hidden="true" /> {presoEmOutra ? 'Trazer' : 'Incluir'}
                     </button>
@@ -57,11 +57,11 @@ export const ProgramacaoIncluirPedido: React.FC<{
                 </tr>
               );
             })}
-            {encontrados.length === 0 && <tr><td className="px-3 py-3 text-[#566179]">Nenhum pedido encontrado.</td></tr>}
+            {encontrados.length === 0 && <tr><td className="px-3 py-3 text-[#5f5b53]">Nenhum pedido encontrado.</td></tr>}
           </tbody>
         </table>
       </div>
-      {encontrados.length > 60 && <p className="mt-1 text-[11px] text-[#566179]">Mostrando 60 de {encontrados.length} (os de prazo mais antigo primeiro). Use a busca para achar outro.</p>}
+      {encontrados.length > 60 && <p className="mt-1 text-[11px] text-[#5f5b53]">Mostrando 60 de {encontrados.length} (os de prazo mais antigo primeiro). Use a busca para achar outro.</p>}
     </div>
   );
 };

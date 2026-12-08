@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, CalendarDays, Eye, X } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import { num, semAcento, type MateriaisProgramacao, type ProgramacaoDoMes, type Quantidade, type SemanaProgramada } from '../programacaoProducao';
-import { Ilustracao } from './EstoqueDashboard';
 
-// Dashboard > Programação > Material: um cartão por material, com o que o período escolhido (mês ou semana) precisa.
+// Dashboard > Programação > Material: uma ficha por material, com o que o período escolhido (mês ou semana) precisa.
+// Visual: preto e amarelo da GFERRO; a única outra cor é a cor de verdade de cada tinta e forro.
 
 type Unidade = 't' | 'kg' | 'm' | 'tubos';
 
@@ -11,11 +11,6 @@ interface Grupo {
   /** Também é o começo das chaves do consumo de cada pedido. */
   id: 'bobina' | 'bobinaForro' | 'forroPvc' | 'eps' | 'pir' | 'cola' | 'tinta';
   nome: string;
-  /** Desenho emprestado da tela de Estoque. */
-  desenho: string;
-  /** Cor do cartão: a forte (texto, barras) e a clara (fundo). */
-  cor: string;
-  fundo: string;
   unidade: Unidade;
   total: (m: MateriaisProgramacao) => number;
   /** Perfis ou cores do material, e como chamá-los. */
@@ -24,13 +19,13 @@ interface Grupo {
 }
 
 const GRUPOS: Grupo[] = [
-  { id: 'bobina', nome: 'Bobina das telhas', desenho: 'Bobinas', cor: '#0b5fd6', fundo: '#e4efff', unidade: 't', total: (m) => m.bobinaKg, partes: (m) => m.bobinaPorPerfil, chamadas: ['perfil', 'perfis'] },
-  { id: 'bobinaForro', nome: 'Bobina do forro', desenho: 'Bobinas', cor: '#a8560a', fundo: '#fdeedb', unidade: 't', total: (m) => m.bobinaForroKg ?? 0, partes: (m) => m.bobinaForroPorCor ?? [], chamadas: ['cor', 'cores'] },
-  { id: 'tinta', nome: 'Tinta', desenho: 'Tintas', cor: '#6d28d9', fundo: '#efe8ff', unidade: 'kg', total: (m) => m.tintaKg, partes: (m) => m.tintaPorCor, chamadas: ['cor', 'cores'] },
-  { id: 'forroPvc', nome: 'Forro PVC', desenho: 'Placas de EPS', cor: '#0f766e', fundo: '#dcf3ef', unidade: 'm', total: (m) => m.forroPvcM ?? 0, partes: (m) => m.forroPvcPorCor ?? [], chamadas: ['cor', 'cores'] },
-  { id: 'eps', nome: 'EPS', desenho: 'Blocos de EPS', cor: '#0369a1', fundo: '#dff1fc', unidade: 'm', total: (m) => m.epsM },
-  { id: 'pir', nome: 'PIR', desenho: 'Placas de PIR', cor: '#8a6100', fundo: '#fdf3cc', unidade: 'm', total: (m) => m.pirM },
-  { id: 'cola', nome: 'Cola', desenho: 'Cola', cor: '#b4145a', fundo: '#fde4ef', unidade: 'tubos', total: (m) => m.colaTubos },
+  { id: 'bobina', nome: 'Bobina das telhas', unidade: 't', total: (m) => m.bobinaKg, partes: (m) => m.bobinaPorPerfil, chamadas: ['perfil', 'perfis'] },
+  { id: 'bobinaForro', nome: 'Bobina do forro', unidade: 't', total: (m) => m.bobinaForroKg ?? 0, partes: (m) => m.bobinaForroPorCor ?? [], chamadas: ['cor', 'cores'] },
+  { id: 'tinta', nome: 'Tinta', unidade: 'kg', total: (m) => m.tintaKg, partes: (m) => m.tintaPorCor, chamadas: ['cor', 'cores'] },
+  { id: 'forroPvc', nome: 'Forro PVC', unidade: 'm', total: (m) => m.forroPvcM ?? 0, partes: (m) => m.forroPvcPorCor ?? [], chamadas: ['cor', 'cores'] },
+  { id: 'eps', nome: 'EPS', unidade: 'm', total: (m) => m.epsM },
+  { id: 'pir', nome: 'PIR', unidade: 'm', total: (m) => m.pirM },
+  { id: 'cola', nome: 'Cola', unidade: 'tubos', total: (m) => m.colaTubos },
 ];
 
 /** Cor de verdade de cada tinta, forro e PVC, para reconhecer no olho. A primeira que o nome começar vale. */
@@ -95,26 +90,26 @@ const Detalhes: React.FC<{ escolha: Escolha; semanas: SemanaProgramada[]; period
   const titulo = nome === null ? grupo.nome : `${grupo.nome} · ${nome}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b1f4a]/40 p-4" onClick={aoFechar}>
-      <div role="dialog" aria-modal="true" aria-label={titulo} onClick={(e) => e.stopPropagation()} className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl bg-white text-[#0b1f4a] shadow-xl">
-        <div className="flex items-start justify-between gap-3 px-5 pt-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={aoFechar}>
+      <div role="dialog" aria-modal="true" aria-label={titulo} onClick={(e) => e.stopPropagation()} className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-md bg-white text-[#141414] shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b-4 border-yellow-400 bg-[#141414] px-5 py-3 text-white">
           <div>
-            <h3 className="text-lg font-black">{titulo}: {quantidade(escolha.total, grupo.unidade)}{escolha.caixas ? ` / ${textoDeCaixas(escolha.caixas)}` : ''}</h3>
-            <p className="text-xs text-[#566179]">{periodo} · {linhas.length} {linhas.length === 1 ? 'pedido' : 'pedidos'}, do que mais consome para o que menos consome</p>
+            <h3 className="text-base font-bold">{titulo}: {quantidade(escolha.total, grupo.unidade)}{escolha.caixas ? ` / ${textoDeCaixas(escolha.caixas)}` : ''}</h3>
+            <p className="text-xs text-neutral-400">{periodo} · {linhas.length} {linhas.length === 1 ? 'pedido' : 'pedidos'}, do que mais consome para o que menos consome</p>
           </div>
-          <button type="button" onClick={aoFechar} aria-label="Fechar" className="rounded-lg p-1.5 hover:bg-[#eef2f9]"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={aoFechar} aria-label="Fechar" className="rounded p-1.5 hover:bg-white/10"><X className="h-4 w-4" /></button>
         </div>
-        <div className="mt-3 overflow-auto pb-2">
+        <div className="overflow-auto pb-2">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 bg-[#f6f8fc] text-[11px] uppercase tracking-wide text-[#566179]">
+            <thead className="sticky top-0 border-b border-[#d9d5cb] bg-white text-[#5f5b53]">
               <tr><th className="px-5 py-2">Pedido</th><th className="px-2 py-2">Cliente</th><th className="px-2 py-2">Semana</th><th className="px-5 py-2 text-right">Quantidade</th></tr>
             </thead>
-            <tbody className="divide-y divide-[#edf0f6]">
+            <tbody className="divide-y divide-[#ebe8e1]">
               {linhas.map((l) => (
                 <tr key={l.codigo}>
                   <td className="whitespace-nowrap px-5 py-1.5 font-bold">{l.codigo}</td>
                   <td className="max-w-[260px] truncate px-2 py-1.5" title={l.cliente}>{l.cliente}</td>
-                  <td className="whitespace-nowrap px-2 py-1.5 text-[#566179]">{l.semanas.join(', ')}</td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-[#5f5b53]">{l.semanas.join(', ')}</td>
                   <td className="whitespace-nowrap px-5 py-1.5 text-right tabular-nums">{num(l.qtd, casas)} {unidade}</td>
                 </tr>
               ))}
@@ -144,44 +139,42 @@ const Cartao: React.FC<{
   const emCaixas = grupo.id === 'tinta';
   // Cada cor é comprada separada: o total de caixas é a soma das caixas de cada uma.
   const caixas = emCaixas ? partes.reduce((t, x) => t + caixasDeTinta(x.quantidade), 0) : undefined;
+  const medida = grupo.partes ? `${partes.length} ${partes.length === 1 ? singular : plural}` : '';
   return (
-    <article className="flex flex-col overflow-hidden rounded-2xl border border-[#e3e7ef] bg-white text-[#0b1f4a] shadow-sm" style={{ borderTop: `5px solid ${grupo.cor}` }}>
-      <div className="flex items-start justify-between gap-2 px-4 py-3" style={{ background: grupo.fundo }}>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="h-12 w-14 shrink-0 rounded-xl bg-white p-1 shadow-sm"><Ilustracao categoria={grupo.desenho} /></span>
-          <h3 className="text-base font-black leading-tight" style={{ color: grupo.cor }}>
-            {grupo.nome}
-            <span className="block text-[11px] font-semibold text-[#3d4763]">{grupo.partes ? `${partes.length} ${partes.length === 1 ? singular : plural}` : grupo.unidade === 'tubos' ? 'em tubos' : 'em metros'}</span>
-          </h3>
-        </div>
-        {semUso && <span className="shrink-0 rounded-lg bg-neutral-400 px-2.5 py-0.5 text-xs font-bold text-white">Não usa</span>}
-        {semCor && <span className="shrink-0 rounded-lg bg-[#e8243c] px-2.5 py-0.5 text-xs font-bold text-white">Atenção</span>}
-      </div>
+    <article className="flex flex-col overflow-hidden rounded-md border border-[#d9d5cb] bg-white text-[#141414]">
+      <header className="flex items-baseline justify-between gap-2 bg-[#141414] px-4 py-2">
+        <h3 className="text-sm font-bold text-white">{grupo.nome}</h3>
+        {!semUso && medida && <span className="text-xs font-semibold text-yellow-400">{medida}</span>}
+      </header>
 
-      <div className="flex flex-1 flex-col px-4 pb-4">
-      <div className="mt-4 flex">
-        <div className="min-w-0 flex-1"><small className="block text-xs text-[#566179]">Precisa</small><strong className="block text-2xl font-black tabular-nums leading-tight" style={{ color: grupo.cor }}>{quantidade(total, grupo.unidade)}</strong>{!!caixas && <span className="block text-sm font-bold text-[#3d4763]">{textoDeCaixas(caixas)}</span>}</div>
-        <div className="min-w-0 flex-1 border-l border-[#e3e7ef] pl-3"><small className="block text-xs text-[#566179]">Pedidos</small><strong className="block text-2xl font-black tabular-nums leading-tight">{pedidos === null ? '–' : num(pedidos)}</strong></div>
+      <div className="px-4 pt-3">
+        {semUso ? (
+          <p className="pb-3 text-sm text-[#97938a]">Não usa neste período.</p>
+        ) : (
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <strong className="text-[32px] font-extrabold tabular-nums leading-none tracking-tight">{quantidade(total, grupo.unidade)}</strong>
+            {!!caixas && <span className="text-sm font-bold">{textoDeCaixas(caixas)}</span>}
+          </p>
+        )}
+        {doMes !== null && !semUso && <p className="mt-1 text-xs text-[#5f5b53]">{num(doMes * 100)}% do total do mês</p>}
       </div>
 
       {grupo.partes && partes.length > 0 && (
-        <ul className="mt-4 space-y-2">
-          {aVista.map((x, i) => {
-            // Cor de verdade; sem ela (perfil), tons da cor do cartão; "a definir", vermelho.
-            const tinta = x === semCor ? '#e8243c' : amostra(x.nome) ?? (i % 2 ? `${grupo.cor}99` : grupo.cor);
+        <ul className="mx-4 mt-3 divide-y divide-[#ebe8e1] border-t border-[#141414]">
+          {aVista.map((x) => {
+            const cor = grupo.id === 'bobina' ? undefined : amostra(x.nome);
             const conteudo = (
-              <>
-                <span className="flex items-center gap-1.5 text-xs">
-                  <i className="h-3 w-3 shrink-0 rounded-full ring-1 ring-black/20" style={{ background: tinta }} aria-hidden="true" />
-                  <span className="truncate">{x.nome}</span><b className="ml-auto shrink-0 tabular-nums">{quantidade(x.quantidade, grupo.unidade)}{emCaixas && ` / ${textoDeCaixas(caixasDeTinta(x.quantidade))}`}</b>
-                </span>
-                <span className="mt-1 block h-2 overflow-hidden rounded-full bg-[#e6e9f0]"><i className="block h-full rounded-full ring-1 ring-inset ring-black/20" style={{ width: `${Math.min(100, (x.quantidade / total) * 100)}%`, background: tinta }} /></span>
-              </>
+              <span className={`flex items-center gap-2 py-1.5 text-xs ${x === semCor ? 'font-bold text-[#d4162f]' : ''}`}>
+                {grupo.id !== 'bobina' && <i className={`h-3 w-3 shrink-0 border ${cor ? 'border-black/30' : 'border-dashed border-[#97938a]'}`} style={{ background: cor }} aria-hidden="true" />}
+                <span className="truncate">{x.nome}</span>
+                <b className="ml-auto shrink-0 tabular-nums">{quantidade(x.quantidade, grupo.unidade)}</b>
+                {emCaixas && <span className="w-[70px] shrink-0 text-right tabular-nums text-[#5f5b53]">{textoDeCaixas(caixasDeTinta(x.quantidade))}</span>}
+              </span>
             );
             return (
               <li key={x.nome}>
                 {pedidos === null ? conteudo : (
-                  <button type="button" onClick={() => aoDetalhar(x.nome, x.quantidade, emCaixas ? caixasDeTinta(x.quantidade) : undefined)} aria-label={`Ver pedidos: ${grupo.nome} ${x.nome}`} className="block w-full rounded text-left hover:bg-[#f6f8fc]">{conteudo}</button>
+                  <button type="button" onClick={() => aoDetalhar(x.nome, x.quantidade, emCaixas ? caixasDeTinta(x.quantidade) : undefined)} aria-label={`Ver pedidos: ${grupo.nome} ${x.nome}`} className="block w-full text-left hover:bg-[#fdf6d3]">{conteudo}</button>
                 )}
               </li>
             );
@@ -189,27 +182,22 @@ const Cartao: React.FC<{
         </ul>
       )}
       {partes.length > PARTES_A_VISTA && (
-        <button type="button" aria-expanded={todas} onClick={() => setTodas((v) => !v)} className="mt-2 self-start text-xs font-bold" style={{ color: grupo.cor }}>
+        <button type="button" aria-expanded={todas} onClick={() => setTodas((v) => !v)} className="mx-4 mt-1 self-start text-xs font-bold text-[#5f5b53] hover:text-[#141414]">
           {todas ? 'Ver menos' : `Ver mais ${partes.length - PARTES_A_VISTA} ${partes.length - PARTES_A_VISTA === 1 ? singular : plural}`}
         </button>
       )}
+      {emCaixas && !semUso && <p className="mx-4 mt-2 text-[11px] text-[#97938a]">Caixa de {KG_POR_CAIXA_DE_TINTA} kg, arredondando para cima em cada cor.</p>}
+      {semCor && <p className="mx-4 mt-2 text-[11px] font-semibold text-[#d4162f]">{quantidade(semCor.quantidade, grupo.unidade)} ({textoDeCaixas(caixasDeTinta(semCor.quantidade))}) sem cor: definir antes de comprar</p>}
 
-      <div className="mt-auto">
-        {doMes !== null && !semUso && (
-          <>
-            <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#e6e9f0]"><i className="block h-full rounded-full" style={{ width: `${Math.min(100, doMes * 100)}%`, background: grupo.cor }} /></div>
-            <span className="mt-1.5 block text-[11px] text-[#566179]">{num(doMes * 100)}% do total do mês</span>
-          </>
+      <footer className="mt-auto">
+        {!semUso && pedidos !== null && (
+          <div className="mx-4 mt-3 flex items-center justify-between gap-2 border-t border-[#ebe8e1] py-2.5 text-xs">
+            <span className="text-[#5f5b53]">{num(pedidos)} {pedidos === 1 ? 'pedido' : 'pedidos'}</span>
+            <button type="button" onClick={() => aoDetalhar(null, total, caixas)} aria-label={`Ver pedidos: ${grupo.nome}`} className="font-bold underline decoration-yellow-400 decoration-2 underline-offset-4 transition-transform active:scale-[0.97]">Ver pedidos</button>
+          </div>
         )}
-        {emCaixas && !semUso && <p className="mt-2 text-[11px] text-[#566179]">Caixa de {KG_POR_CAIXA_DE_TINTA} kg, arredondando para cima em cada cor.</p>}
-        {semCor && <p className="mt-2 text-[11px] font-semibold text-[#d4162f]">{quantidade(semCor.quantidade, grupo.unidade)} ({textoDeCaixas(caixasDeTinta(semCor.quantidade))}) sem cor: definir antes de comprar</p>}
-        {pedidos !== null && !semUso && (
-          <button type="button" onClick={() => aoDetalhar(null, total, caixas)} aria-label={`Ver pedidos: ${grupo.nome}`} className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white hover:brightness-110" style={{ background: grupo.cor }}>
-            <Eye className="h-3.5 w-3.5" aria-hidden="true" /> Ver pedidos
-          </button>
-        )}
-      </div>
-      </div>
+        {(semUso || pedidos === null) && <div className="h-3" />}
+      </footer>
     </article>
   );
 };
@@ -228,7 +216,7 @@ export const ProgramacaoVisaoGeral: React.FC<{ dados: ProgramacaoDoMes; nomeDoMe
   const temDetalhes = semanas.some((s) => s.pedidos.some((p) => p.consumo));
 
   if (!semanas.length) {
-    return <p className="rounded-2xl border border-[#edf0f6] bg-white p-5 text-sm text-[#566179] shadow-sm">Não há semanas a programar neste mês.</p>;
+    return <p className="rounded-md border border-[#d9d5cb] bg-white p-5 text-sm text-[#5f5b53]">Não há semanas a programar neste mês.</p>;
   }
 
   const somar = (lista: SemanaProgramada[], g: Grupo) => lista.reduce((t, s) => t + g.total(s.materiaisComMargem), 0);
@@ -239,26 +227,19 @@ export const ProgramacaoVisaoGeral: React.FC<{ dados: ProgramacaoDoMes; nomeDoMe
   };
   const pedidosDoPeriodo = (g: Grupo) => new Set(doPeriodo.flatMap((s) => s.pedidos).filter((p) => Object.keys(p.consumo ?? {}).some((c) => entra(c, g.id, null))).map((p) => p.numero)).size;
 
-  const botaoDoPeriodo = (ativo: boolean) => `shrink-0 rounded-xl border px-3 py-1.5 text-sm font-bold ${ativo ? 'border-[#0b5fd6] bg-[#0b5fd6] text-white shadow' : 'border-[#bcd3f7] bg-[#e4efff] text-[#0b3d91] hover:border-[#0b5fd6]'}`;
+  const botaoDoPeriodo = (ativo: boolean) => `shrink-0 whitespace-nowrap px-4 py-2 text-sm font-bold tabular-nums ${ativo ? 'bg-[#141414] text-yellow-400' : 'bg-white text-[#141414] hover:bg-[#fdf6d3]'}`;
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-black">{nomeDoPeriodo}{semana && <span className="ml-2 text-sm font-semibold text-[#566179]">{situacao(semana)}</span>}</h2>
-          <p className="text-sm text-[#566179]">Material necessário, com {num(margem * 100)}% de segurança e sem descontar o estoque</p>
+          <h2 className="text-xl font-extrabold tracking-tight">{nomeDoPeriodo}{semana && <span className="ml-2 text-sm font-semibold text-[#5f5b53]">{situacao(semana)}</span>}</h2>
+          <p className="text-xs text-[#5f5b53]">Material necessário, com {num(margem * 100)}% de segurança e sem descontar o estoque</p>
         </div>
-        <div className="flex max-w-full gap-2 overflow-x-auto" role="group" aria-label="Período">
-          <button type="button" aria-pressed={sel === null} onClick={() => setSel(null)} className={botaoDoPeriodo(sel === null)}>
-            <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4" aria-hidden="true" /> Mês</span>
-          </button>
+        <div className="flex max-w-full divide-x divide-[#141414] overflow-x-auto rounded-md border border-[#141414]" role="group" aria-label="Período">
+          <button type="button" aria-pressed={sel === null} onClick={() => setSel(null)} className={botaoDoPeriodo(sel === null)}>Mês</button>
           {semanas.map((s, i) => (
-            <button key={s.inicio} type="button" aria-pressed={sel === i} onClick={() => setSel(i)} className={botaoDoPeriodo(sel === i)}>
-              <span className="flex items-center gap-1.5">
-                <CalendarDays className="h-4 w-4" aria-hidden="true" />
-                <span className="text-left leading-tight">{periodoDaSemana(s)}<span className={`block text-[11px] font-medium ${sel === i ? 'text-blue-100' : 'text-[#566179]'}`}>({mesDaSemana(s)})</span></span>
-              </span>
-            </button>
+            <button key={s.inicio} type="button" aria-pressed={sel === i} onClick={() => setSel(i)} className={botaoDoPeriodo(sel === i)}>{periodoDaSemana(s)}</button>
           ))}
         </div>
       </div>
@@ -281,13 +262,13 @@ export const ProgramacaoVisaoGeral: React.FC<{ dados: ProgramacaoDoMes; nomeDoMe
         })}
       </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#566179]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5f5b53]">
         <p>
           {doPeriodo.some((s) => !s.salva) && 'Semana ainda não gravada pode mudar.'}
           {!semana && dados.semanasOcultas.length > 0 && ` Semanas encerradas não entram no total (${dados.semanasOcultas.join(', ')}).`}
         </p>
         {semana && (
-          <button type="button" onClick={() => aoAbrirSemana(dados.semanas.indexOf(semana))} className="inline-flex items-center gap-1 font-bold text-[#0b5fd6]">
+          <button type="button" onClick={() => aoAbrirSemana(dados.semanas.indexOf(semana))} className="inline-flex items-center gap-1 font-bold text-[#141414] underline decoration-yellow-400 decoration-2 underline-offset-4">
             Abrir a programação desta semana <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         )}

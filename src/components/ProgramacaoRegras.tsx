@@ -41,16 +41,16 @@ export const ProgramacaoRegras: React.FC<{
   const [gravando, setGravando] = useState(false);
 
   const campo = (id: string, rotulo: string, sufixo = '') => (
-    <label className="block text-xs font-semibold text-[#566179]">
+    <label className="block text-xs font-semibold text-[#5f5b53]">
       {rotulo}
-      <span className="mt-1 flex items-center rounded-lg border border-neutral-200 bg-white focus-within:border-[#0b5fd6]">
+      <span className="mt-1 flex items-center rounded border border-neutral-200 bg-white focus-within:border-[#141414]">
         <input
           inputMode="decimal"
           value={campos[id]}
           onChange={(e) => setCampos((c) => ({ ...c, [id]: e.target.value }))}
-          className="w-full min-w-0 rounded-lg px-3 py-2 text-sm font-semibold text-[#0b1f4a] outline-none"
+          className="w-full min-w-0 rounded px-3 py-2 text-sm font-semibold text-[#141414] outline-none"
         />
-        {sufixo && <span className="shrink-0 pr-3 text-xs text-[#8a93a8]">{sufixo}</span>}
+        {sufixo && <span className="shrink-0 pr-3 text-xs text-[#97938a]">{sufixo}</span>}
       </span>
     </label>
   );
@@ -78,16 +78,16 @@ export const ProgramacaoRegras: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 print:hidden" role="dialog" aria-modal="true" aria-label="Regras da programação">
-      <div className="w-full max-w-2xl rounded-2xl bg-white p-5 text-[#0b1f4a] shadow-xl">
+      <div className="w-full max-w-2xl rounded-md bg-white p-5 text-[#141414] shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-black">Regras da programação</h2>
-            <p className="text-xs text-[#566179]">
+            <p className="text-xs text-[#5f5b53]">
               Valem para as semanas calculadas pelo agente. Nas semanas gravadas os pedidos não mudam, só os avisos e os percentuais.
               {regras.alteradoEm && ` Última alteração: ${new Date(regras.alteradoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${regras.alteradoPor ? ` por ${regras.alteradoPor}` : ''}.`}
             </p>
           </div>
-          <button type="button" onClick={aoFechar} className="rounded-lg p-1.5 hover:bg-neutral-100" aria-label="Fechar"><X className="h-5 w-5" /></button>
+          <button type="button" onClick={aoFechar} className="rounded p-1.5 hover:bg-neutral-100" aria-label="Fechar"><X className="h-5 w-5" /></button>
         </div>
 
         <h3 className="mt-4 text-sm font-bold">Capacidade por dia (metros)</h3>
@@ -100,9 +100,9 @@ export const ProgramacaoRegras: React.FC<{
           {campo('bobinaKgPorSemana', 'Bobina por semana (só aviso)', 'kg')}
           {campo('maximoAntigos', 'Máximo de pedidos antigos', '%')}
           {campo('minimoComRecebivel', 'Mínimo com recebível', '%')}
-          <label className="block text-xs font-semibold text-[#566179]">
+          <label className="block text-xs font-semibold text-[#5f5b53]">
             Novo é o emitido a partir de
-            <input type="date" value={campos.dataDeCorte} onChange={(e) => setCampos((c) => ({ ...c, dataDeCorte: e.target.value }))} className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm font-semibold text-[#0b1f4a]" />
+            <input type="date" value={campos.dataDeCorte} onChange={(e) => setCampos((c) => ({ ...c, dataDeCorte: e.target.value }))} className="mt-1 w-full rounded border border-neutral-200 px-3 py-2 text-sm font-semibold text-[#141414]" />
           </label>
           {campo('margemDeMaterial', 'Material a mais por segurança', '%')}
         </div>
@@ -114,39 +114,39 @@ export const ProgramacaoRegras: React.FC<{
         </div>
 
         <h3 className="mt-5 text-sm font-bold">Dias sem produção</h3>
-        <p className="text-xs text-[#566179]">Além dos feriados nacionais, que já são considerados (municipal, ponte, férias coletivas).</p>
+        <p className="text-xs text-[#5f5b53]">Além dos feriados nacionais, que já são considerados (municipal, ponte, férias coletivas).</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <input type="date" value={novoFeriado} onChange={(e) => setNovoFeriado(e.target.value)} className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm" aria-label="Novo dia sem produção" />
+          <input type="date" value={novoFeriado} onChange={(e) => setNovoFeriado(e.target.value)} className="rounded border border-neutral-200 px-3 py-1.5 text-sm" aria-label="Novo dia sem produção" />
           <button
             type="button"
             disabled={!novoFeriado}
             onClick={() => { setFeriados((f) => [...new Set([...f, novoFeriado])].sort()); setNovoFeriado(''); }}
-            className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-40"
+            className="rounded border border-neutral-200 px-3 py-1.5 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-40"
           >
             Adicionar
           </button>
           {feriados.map((f) => (
-            <span key={f} className="inline-flex items-center gap-1 rounded-full bg-[#eef2f9] px-2.5 py-1 text-xs font-semibold">
+            <span key={f} className="inline-flex items-center gap-1 rounded-full bg-[#f1efe9] px-2.5 py-1 text-xs font-semibold">
               {dataBr(f)}
               <button type="button" onClick={() => setFeriados((lista) => lista.filter((x) => x !== f))} aria-label={`Remover ${dataBr(f)}`}><X className="h-3 w-3" /></button>
             </span>
           ))}
         </div>
 
-        {erro && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{erro}</p>}
+        {erro && <p className="mt-4 rounded bg-red-50 px-3 py-2 text-sm text-red-800">{erro}</p>}
 
         <div className="mt-5 flex flex-wrap justify-between gap-2">
           <button
             type="button"
             disabled={gravando}
             onClick={() => { if (window.confirm(`Voltar todas as regras ao padrão (corte ${padrao.capacidade.corte} m, colagem ${padrao.capacidade.colagem} m, ${padrao.bobinaKgPorSemana / 1000} t por semana...)?`)) void enviar(null); }}
-            className="rounded-lg px-3 py-2 text-sm font-semibold text-[#566179] hover:bg-neutral-100"
+            className="rounded px-3 py-2 text-sm font-semibold text-[#5f5b53] hover:bg-neutral-100"
           >
             Voltar ao padrão
           </button>
           <div className="flex gap-2">
-            <button type="button" onClick={aoFechar} className="rounded-lg border border-neutral-200 px-4 py-2 text-sm font-semibold hover:bg-neutral-50">Cancelar</button>
-            <button type="button" disabled={gravando} onClick={() => void gravar()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b5fd6] px-4 py-2 text-sm font-bold text-white hover:bg-[#0a4fb8] disabled:opacity-60">
+            <button type="button" onClick={aoFechar} className="rounded border border-neutral-200 px-4 py-2 text-sm font-semibold hover:bg-neutral-50">Cancelar</button>
+            <button type="button" disabled={gravando} onClick={() => void gravar()} className="inline-flex items-center gap-1.5 rounded bg-yellow-400 px-4 py-2 text-sm font-bold text-[#141414] hover:bg-yellow-300 disabled:opacity-60">
               {gravando && <Loader2 className="h-4 w-4 animate-spin" />} Gravar regras
             </button>
           </div>
