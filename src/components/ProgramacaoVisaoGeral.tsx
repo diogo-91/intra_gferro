@@ -55,6 +55,11 @@ const quantidade = (v: number, unidade: Unidade) => {
   return `${num(v)} ${unidade}`;
 };
 
+/** A tinta é comprada em caixa fechada (o mesmo valor do almoxarifado no app de Apontamento). */
+const KG_POR_CAIXA_DE_TINTA = 25;
+const caixasDeTinta = (kg: number) => Math.ceil(kg / KG_POR_CAIXA_DE_TINTA - 1e-9);
+const textoDeCaixas = (n: number) => `${num(n)} ${n === 1 ? 'caixa' : 'caixas'}`;
+
 const periodoDaSemana = (s: SemanaProgramada) => `${s.dias[0].dia.slice(8)} a ${s.dias[s.dias.length - 1].dia.slice(8)}`;
 const mesDaSemana = (s: SemanaProgramada) => MESES_CURTOS[Number(s.dias[0].dia.slice(5, 7)) - 1];
 const situacao = (s: SemanaProgramada) => (s.emAndamento ? 'em andamento' : s.salva ? 'gravada' : 'prévia');
@@ -63,7 +68,7 @@ const situacao = (s: SemanaProgramada) => (s.emAndamento ? 'em andamento' : s.sa
 const entra = (chave: string, grupo: Grupo['id'], nome: string | null) => (nome === null ? chave === grupo || chave.startsWith(`${grupo}:`) : chave === `${grupo}:${nome}`);
 
 /** O que se quer detalhar: um material inteiro ou um perfil/cor dele. */
-interface Escolha { grupo: Grupo; nome: string | null; total: number }
+interface Escolha { grupo: Grupo; nome: string | null; total: number; caixas?: number }
 
 const Detalhes: React.FC<{ escolha: Escolha; semanas: SemanaProgramada[]; periodo: string; margem: number; aoFechar: () => void }> = ({ escolha, semanas, periodo, margem, aoFechar }) => {
   useEffect(() => {
@@ -94,7 +99,7 @@ const Detalhes: React.FC<{ escolha: Escolha; semanas: SemanaProgramada[]; period
       <div role="dialog" aria-modal="true" aria-label={titulo} onClick={(e) => e.stopPropagation()} className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl bg-white text-[#0b1f4a] shadow-xl">
         <div className="flex items-start justify-between gap-3 px-5 pt-4">
           <div>
-            <h3 className="text-lg font-black">{titulo}: {quantidade(escolha.total, grupo.unidade)}</h3>
+            <h3 className="text-lg font-black">{titulo}: {quantidade(escolha.total, grupo.unidade)}{escolha.caixas ? ` / ${textoDeCaixas(escolha.caixas)}` : ''}</h3>
             <p className="text-xs text-[#566179]">{periodo} · {linhas.length} {linhas.length === 1 ? 'pedido' : 'pedidos'}, do que mais consome para o que menos consome</p>
           </div>
           <button type="button" onClick={aoFechar} aria-label="Fechar" className="rounded-lg p-1.5 hover:bg-[#eef2f9]"><X className="h-4 w-4" /></button>
@@ -129,13 +134,16 @@ const Cartao: React.FC<{
   pedidos: number | null;
   /** Parte do total do mês que a semana escolhida representa; null = mês inteiro. */
   doMes: number | null;
-  aoDetalhar: (nome: string | null, total: number) => void;
+  aoDetalhar: (nome: string | null, total: number, caixas?: number) => void;
 }> = ({ grupo, total, partes, pedidos, doMes, aoDetalhar }) => {
   const [todas, setTodas] = useState(false);
   const semUso = !(total > 0);
   const semCor = grupo.id === 'tinta' ? partes.find((x) => x.nome === 'Cor a definir') : undefined;
   const aVista = todas ? partes : partes.slice(0, PARTES_A_VISTA);
   const [singular, plural] = grupo.chamadas ?? ['', ''];
+  const emCaixas = grupo.id === 'tinta';
+  // Cada cor é comprada separada: o total de caixas é a soma das caixas de cada uma.
+  const caixas = emCaixas ? partes.reduce((t, x) => t + caixasDeTinta(x.quantidade), 0) : undefined;
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl border border-[#e3e7ef] bg-white text-[#0b1f4a] shadow-sm" style={{ borderTop: `5px solid ${grupo.cor}` }}>
       <div className="flex items-start justify-between gap-2 px-4 py-3" style={{ background: grupo.fundo }}>
@@ -152,7 +160,7 @@ const Cartao: React.FC<{
 
       <div className="flex flex-1 flex-col px-4 pb-4">
       <div className="mt-4 flex">
-        <div className="min-w-0 flex-1"><small className="block text-xs text-[#566179]">Precisa</small><strong className="block text-2xl font-black tabular-nums leading-tight" style={{ color: grupo.cor }}>{quantidade(total, grupo.unidade)}</strong></div>
+        <div className="min-w-0 flex-1"><small className="block text-xs text-[#566179]">Precisa</small><strong className="block text-2xl font-black tabular-nums leading-tight" style={{ color: grupo.cor }}>{quantidade(total, grupo.unidade)}</strong>{!!caixas && <span className="block text-sm font-bold text-[#3d4763]">{textoDeCaixas(caixas)}</span>}</div>
         <div className="min-w-0 flex-1 border-l border-[#e3e7ef] pl-3"><small className="block text-xs text-[#566179]">Pedidos</small><strong className="block text-2xl font-black tabular-nums leading-tight">{pedidos === null ? '–' : num(pedidos)}</strong></div>
       </div>
 
@@ -165,7 +173,7 @@ const Cartao: React.FC<{
               <>
                 <span className="flex items-center gap-1.5 text-xs">
                   <i className="h-3 w-3 shrink-0 rounded-full ring-1 ring-black/20" style={{ background: tinta }} aria-hidden="true" />
-                  <span className="truncate">{x.nome}</span><b className="ml-auto shrink-0 tabular-nums">{quantidade(x.quantidade, grupo.unidade)}</b>
+                  <span className="truncate">{x.nome}</span><b className="ml-auto shrink-0 tabular-nums">{quantidade(x.quantidade, grupo.unidade)}{emCaixas && ` / ${textoDeCaixas(caixasDeTinta(x.quantidade))}`}</b>
                 </span>
                 <span className="mt-1 block h-2 overflow-hidden rounded-full bg-[#e6e9f0]"><i className="block h-full rounded-full ring-1 ring-inset ring-black/20" style={{ width: `${Math.min(100, (x.quantidade / total) * 100)}%`, background: tinta }} /></span>
               </>
@@ -173,7 +181,7 @@ const Cartao: React.FC<{
             return (
               <li key={x.nome}>
                 {pedidos === null ? conteudo : (
-                  <button type="button" onClick={() => aoDetalhar(x.nome, x.quantidade)} aria-label={`Ver pedidos: ${grupo.nome} ${x.nome}`} className="block w-full rounded text-left hover:bg-[#f6f8fc]">{conteudo}</button>
+                  <button type="button" onClick={() => aoDetalhar(x.nome, x.quantidade, emCaixas ? caixasDeTinta(x.quantidade) : undefined)} aria-label={`Ver pedidos: ${grupo.nome} ${x.nome}`} className="block w-full rounded text-left hover:bg-[#f6f8fc]">{conteudo}</button>
                 )}
               </li>
             );
@@ -193,9 +201,10 @@ const Cartao: React.FC<{
             <span className="mt-1.5 block text-[11px] text-[#566179]">{num(doMes * 100)}% do total do mês</span>
           </>
         )}
-        {semCor && <p className="mt-2 text-[11px] font-semibold text-[#d4162f]">{quantidade(semCor.quantidade, grupo.unidade)} sem cor: definir antes de comprar</p>}
+        {emCaixas && !semUso && <p className="mt-2 text-[11px] text-[#566179]">Caixa de {KG_POR_CAIXA_DE_TINTA} kg, arredondando para cima em cada cor.</p>}
+        {semCor && <p className="mt-2 text-[11px] font-semibold text-[#d4162f]">{quantidade(semCor.quantidade, grupo.unidade)} ({textoDeCaixas(caixasDeTinta(semCor.quantidade))}) sem cor: definir antes de comprar</p>}
         {pedidos !== null && !semUso && (
-          <button type="button" onClick={() => aoDetalhar(null, total)} aria-label={`Ver pedidos: ${grupo.nome}`} className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white hover:brightness-110" style={{ background: grupo.cor }}>
+          <button type="button" onClick={() => aoDetalhar(null, total, caixas)} aria-label={`Ver pedidos: ${grupo.nome}`} className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white hover:brightness-110" style={{ background: grupo.cor }}>
             <Eye className="h-3.5 w-3.5" aria-hidden="true" /> Ver pedidos
           </button>
         )}
@@ -266,7 +275,7 @@ export const ProgramacaoVisaoGeral: React.FC<{ dados: ProgramacaoDoMes; nomeDoMe
               partes={partesDoPeriodo(g)}
               pedidos={temDetalhes ? pedidosDoPeriodo(g) : null}
               doMes={semana && mes > 0 ? total / mes : null}
-              aoDetalhar={(nome, qtd) => setEscolha({ grupo: g, nome, total: qtd })}
+              aoDetalhar={(nome, qtd, caixas) => setEscolha({ grupo: g, nome, total: qtd, caixas })}
             />
           );
         })}
