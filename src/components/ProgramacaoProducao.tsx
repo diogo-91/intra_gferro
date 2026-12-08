@@ -25,7 +25,7 @@ import {
   type SemanaProgramada,
   type UsoDosSetores,
 } from '../programacaoProducao';
-import { ProgramacaoCalendario } from './ProgramacaoCalendario';
+import { ProgramacaoCalendario, type PosicaoCalendario } from './ProgramacaoCalendario';
 import { ProgramacaoCargas, type VisaoDaCarteira } from './ProgramacaoCargas';
 import { ProgramacaoIncluirPedido } from './ProgramacaoIncluirPedido';
 import { ProgramacaoRegras } from './ProgramacaoRegras';
@@ -497,6 +497,8 @@ export const ProgramacaoProducao: React.FC = () => {
   const [verRegras, setVerRegras] = useState(false);
   /** A tela abre na visão geral do material; a programação (semanas e dias) fica na outra aba. */
   const [aba, setAba] = useState<'material' | 'programacao' | 'calendario'>('material');
+  /** O que está aberto no calendário (semana, quinzena ou mês); continua igual ao trocar de aba ou de mês. */
+  const [calendario, setCalendario] = useState<PosicaoCalendario>({ visao: 'semana', foco: '' });
   /** Período escolhido para o relatório; null = acompanha o dia aberto na tela. */
   const [periodoEscolhido, setPeriodoEscolhido] = useState<{ de: string; ate: string } | null>(null);
   const [gerando, setGerando] = useState(false);
@@ -754,6 +756,10 @@ export const ProgramacaoProducao: React.FC = () => {
           key={dados.mes}
           dados={dados}
           nomeDoMes={meses.find((m) => m.id === dados.mes)?.nome ?? dados.mes}
+          meses={meses.map((m) => m.id)}
+          posicao={calendario}
+          aoMudar={setCalendario}
+          aoMudarMes={setMes}
           aoAbrirDia={(semanaDoDia, diaAberto) => {
             setSemanaSel(semanaDoDia);
             setDiaSel(diaAberto);
