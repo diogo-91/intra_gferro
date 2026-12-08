@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, Factory, FileDown, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Box, CalendarDays, ChartNoAxesCombined, ChevronDown, Factory, FileDown, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
 import {
   ETAPAS_ADIANTADAS,
   SETORES,
@@ -48,6 +48,23 @@ function mesesDisponiveis(): { id: string; nome: string }[] {
 }
 
 // ---- Peças ----
+
+/** Desenho do cabeçalho: uma telha trapezoidal em perspectiva, no amarelo da GFERRO. */
+const PERFIL_DA_TELHA = Array.from({ length: 6 }, (_, i) => [[i * 72, 0], [i * 72 + 28, 0], [i * 72 + 40, -16], [i * 72 + 60, -16]]).flat();
+const FundoDoCabecalho: React.FC = () => {
+  const frente = PERFIL_DA_TELHA.map(([x, y]) => [x + 262, y + 126]);
+  const fundo = PERFIL_DA_TELHA.map(([x, y]) => [x + 350, y + 46]);
+  return (
+    <svg className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[620px] md:block print:hidden" viewBox="0 0 620 140" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <path d="M150 140 L232 0 H258 L176 140 Z" fill="#facc15" opacity="0.55" />
+      <path d="M190 140 L272 0 H280 L198 140 Z" fill="#facc15" opacity="0.25" />
+      {frente.slice(1).map((ponto, i) => (
+        // Cada face com um brilho: o topo mais claro, a descida mais escura.
+        <polygon key={i} points={[frente[i], ponto, fundo[i + 1], fundo[i]].join(' ')} fill="#facc15" fillOpacity={[0.1, 0.24, 0.17, 0.05][i % 4]} stroke="#facc15" strokeOpacity="0.35" />
+      ))}
+    </svg>
+  );
+};
 
 const Cartao: React.FC<{ className?: string; children: React.ReactNode }> = ({ className = '', children }) => (
   <div className={`rounded-xl bg-white ring-1 ring-black/[0.07] shadow-[0_1px_2px_rgba(20,20,20,0.05)] text-[#141414] ${className.includes('p-0') ? '' : 'p-5'} ${className}`}>{children}</div>
@@ -641,30 +658,38 @@ export const ProgramacaoProducao: React.FC = () => {
   return (
     <div className="space-y-4 pb-12 text-[#141414]">
       {/* Na impressão o fundo não sai, por isso o texto volta a ser escuro. */}
-      <header className="rounded-2xl bg-[#141414] p-3 print:bg-transparent print:p-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-2 print:p-0">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white print:text-[#141414]">Programação de Produção</h1>
+      <header className="relative overflow-hidden rounded-2xl bg-[#141414] px-6 py-6 print:bg-transparent print:p-0">
+        <FundoDoCabecalho />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <ChartNoAxesCombined className="hidden h-14 w-14 shrink-0 text-yellow-400 sm:block print:hidden" strokeWidth={2.25} aria-hidden="true" />
+          <div>
+          <h1 className="text-[28px] font-bold leading-tight tracking-tight text-white print:text-[#141414]">Programação de Produção</h1>
           <p className="mt-0.5 text-xs text-neutral-400 print:text-[#66635d]">
             Carteira do Nomus{dados?.ultimaSync ? ` sincronizada em ${new Date(dados.ultimaSync).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}. Nada é escrito no Nomus.
           </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <select value={mes} onChange={(e) => setMes(e.target.value)} className="cursor-pointer rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold text-white hover:bg-white/[0.16] [&>option]:text-[#141414]" aria-label="Mês da programação">
-            {meses.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-          </select>
-          <button type="button" onClick={() => carregar(mes)} disabled={carregando} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold text-white transition hover:bg-white/[0.16] active:scale-[0.97] disabled:opacity-40">
+          <label className="flex items-center rounded-xl bg-[#1f1f1f] pl-3 text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b]">
+            <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <select value={mes} onChange={(e) => setMes(e.target.value)} className="cursor-pointer appearance-none bg-transparent py-2.5 pl-2.5 pr-9 text-sm font-semibold [&>option]:text-[#141414]" aria-label="Mês da programação">
+              {meses.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+            </select>
+            <ChevronDown className="pointer-events-none -ml-7 mr-3 h-4 w-4 shrink-0" aria-hidden="true" />
+          </label>
+          <button type="button" onClick={() => carregar(mes)} disabled={carregando} className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f1f1f] px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b] active:scale-[0.97] disabled:opacity-40">
             <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} aria-hidden="true" /> Recalcular
           </button>
           {aba === 'programacao' && (
           <>
-          <button type="button" onClick={() => setVerRegras(true)} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold text-white transition hover:bg-white/[0.16] active:scale-[0.97] disabled:opacity-40">
+          <button type="button" onClick={() => setVerRegras(true)} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f1f1f] px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b] active:scale-[0.97] disabled:opacity-40">
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" /> Regras
           </button>
-          <button type="button" onClick={() => window.print()} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold text-white transition hover:bg-white/[0.16] active:scale-[0.97] disabled:opacity-40">
+          <button type="button" onClick={() => window.print()} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f1f1f] px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b] active:scale-[0.97] disabled:opacity-40">
             <Printer className="h-4 w-4" aria-hidden="true" /> Imprimir
           </button>
-          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-white/10 py-1 pl-3 pr-1">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#1f1f1f] py-1 pl-3 pr-1 ring-1 ring-white/15">
             {([['de', 'De'], ['ate', 'até']] as const).map(([campo, rotulo]) => (
               <label key={campo} className="flex items-center gap-1.5 text-sm font-medium text-neutral-400">
                 {rotulo}
@@ -679,12 +704,15 @@ export const ProgramacaoProducao: React.FC = () => {
           )}
         </div>
         </div>
-        <div className="mt-4 inline-flex gap-1 rounded-xl bg-white/[0.07] p-1 text-sm font-semibold print:hidden" role="tablist">
-          {([['material', 'Material'], ['programacao', 'Programação']] as const).map(([id, nome]) => (
-            <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`rounded-lg px-4 py-1.5 transition-colors ${aba === id ? 'bg-yellow-400 text-[#141414]' : 'text-neutral-400 hover:text-white'}`}>{nome}</button>
-          ))}
-        </div>
       </header>
+
+      <div className="flex flex-wrap gap-3 print:hidden" role="tablist">
+        {([['material', 'Material', Box], ['programacao', 'Programação', CalendarDays]] as const).map(([id, nome, Icone]) => (
+          <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`inline-flex items-center gap-2.5 rounded-full px-7 py-3 text-sm font-bold transition active:scale-[0.97] ${aba === id ? 'bg-[#141414] text-white shadow-lg' : 'bg-white text-[#33322f] ring-1 ring-black/[0.06] hover:bg-[#f9f9f8]'}`}>
+            <Icone className={`h-5 w-5 ${aba === id ? 'text-yellow-400' : ''}`} aria-hidden="true" /> {nome}
+          </button>
+        ))}
+      </div>
 
       {p && aba === 'programacao' && (
         <p className="text-[11px] leading-relaxed text-[#66635d]">

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, CircleDot, Cylinder, Disc3, Droplets, Layers, PaintRoller, PanelTop, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { num, semAcento, type MateriaisProgramacao, type ProgramacaoDoMes, type Quantidade, type SemanaProgramada } from '../programacaoProducao';
 
 // Dashboard > Programação > Material: uma ficha por material, com o que o período escolhido (mês ou semana) precisa.
@@ -12,6 +12,9 @@ interface Grupo {
   id: 'bobina' | 'bobinaForro' | 'forroPvc' | 'eps' | 'pir' | 'cola' | 'tinta';
   nome: string;
   unidade: Unidade;
+  Icone: LucideIcon;
+  /** Selo do ícone: preto com amarelo ou amarelo com preto. */
+  tom: 'escuro' | 'amarelo';
   total: (m: MateriaisProgramacao) => number;
   /** Perfis ou cores do material, e como chamá-los. */
   partes?: (m: MateriaisProgramacao) => Quantidade[];
@@ -19,13 +22,13 @@ interface Grupo {
 }
 
 const GRUPOS: Grupo[] = [
-  { id: 'bobina', nome: 'Bobina das telhas', unidade: 't', total: (m) => m.bobinaKg, partes: (m) => m.bobinaPorPerfil, chamadas: ['perfil', 'perfis'] },
-  { id: 'bobinaForro', nome: 'Bobina do forro', unidade: 't', total: (m) => m.bobinaForroKg ?? 0, partes: (m) => m.bobinaForroPorCor ?? [], chamadas: ['cor', 'cores'] },
-  { id: 'tinta', nome: 'Tinta', unidade: 'kg', total: (m) => m.tintaKg, partes: (m) => m.tintaPorCor, chamadas: ['cor', 'cores'] },
-  { id: 'forroPvc', nome: 'Forro PVC', unidade: 'm', total: (m) => m.forroPvcM ?? 0, partes: (m) => m.forroPvcPorCor ?? [], chamadas: ['cor', 'cores'] },
-  { id: 'eps', nome: 'EPS', unidade: 'm', total: (m) => m.epsM },
-  { id: 'pir', nome: 'PIR', unidade: 'm', total: (m) => m.pirM },
-  { id: 'cola', nome: 'Cola', unidade: 'tubos', total: (m) => m.colaTubos },
+  { id: 'bobina', Icone: Disc3, tom: 'escuro', nome: 'Bobina das telhas', unidade: 't', total: (m) => m.bobinaKg, partes: (m) => m.bobinaPorPerfil, chamadas: ['perfil', 'perfis'] },
+  { id: 'bobinaForro', Icone: CircleDot, tom: 'amarelo', nome: 'Bobina do forro', unidade: 't', total: (m) => m.bobinaForroKg ?? 0, partes: (m) => m.bobinaForroPorCor ?? [], chamadas: ['cor', 'cores'] },
+  { id: 'tinta', Icone: PaintRoller, tom: 'escuro', nome: 'Tinta', unidade: 'kg', total: (m) => m.tintaKg, partes: (m) => m.tintaPorCor, chamadas: ['cor', 'cores'] },
+  { id: 'forroPvc', Icone: PanelTop, tom: 'amarelo', nome: 'Forro PVC', unidade: 'm', total: (m) => m.forroPvcM ?? 0, partes: (m) => m.forroPvcPorCor ?? [], chamadas: ['cor', 'cores'] },
+  { id: 'eps', Icone: Layers, tom: 'amarelo', nome: 'EPS', unidade: 'm', total: (m) => m.epsM },
+  { id: 'pir', Icone: Cylinder, tom: 'escuro', nome: 'PIR', unidade: 'm', total: (m) => m.pirM },
+  { id: 'cola', Icone: Droplets, tom: 'amarelo', nome: 'Cola', unidade: 'tubos', total: (m) => m.colaTubos },
 ];
 
 /** Cor de verdade de cada tinta, forro e PVC, para reconhecer no olho. A primeira que o nome começar vale. */
@@ -41,6 +44,17 @@ const amostra = (nome: string) => AMOSTRAS.find(([comeco]) => semAcento(nome).st
 /** Perfil de bobina não tem cor própria: preto, amarelo e cinza para separar na barra. */
 const CORES_DE_PERFIL = ['#141414', '#facc15', '#9a978f', '#d6d4ce'];
 const corDaParte = (grupo: Grupo['id'], nome: string, indice: number) => (grupo === 'bobina' ? CORES_DE_PERFIL[indice % CORES_DE_PERFIL.length] : amostra(nome) ?? '#d6d4ce');
+
+const SUPERFICIE = 'rounded-2xl bg-white ring-1 ring-black/[0.06] shadow-[0_10px_30px_-20px_rgba(20,20,20,0.4)]';
+const SELO: Record<Grupo['tom'], string> = { escuro: 'bg-[#141414] text-yellow-400', amarelo: 'bg-yellow-400 text-[#141414]' };
+
+/** Enfeite no canto dos cartões de um número só. */
+const Onda: React.FC<{ className: string }> = ({ className }) => (
+  <svg viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true" className={`pointer-events-none absolute bottom-0 right-0 h-3/4 w-3/4 ${className}`}>
+    <path d="M0 100 C 90 95 130 45 210 56 S 330 60 400 8 V 100 Z" fill="currentColor" opacity="0.5" />
+    <path d="M60 100 C 150 100 190 64 260 76 S 350 70 400 42 V 100 Z" fill="currentColor" />
+  </svg>
+);
 
 /** Quantas cores o cartão mostra antes do "ver todas". */
 const PARTES_A_VISTA = 5;
@@ -143,19 +157,51 @@ const Cartao: React.FC<{
   // Cada cor é comprada separada: o total de caixas é a soma das caixas de cada uma.
   const caixas = emCaixas ? partes.reduce((t, x) => t + caixasDeTinta(x.quantidade), 0) : undefined;
   const medida = grupo.partes ? `${partes.length} ${partes.length === 1 ? singular : plural}` : '';
+  const { Icone } = grupo;
+  const textoDosPedidos = pedidos === null ? '' : `${num(pedidos)} ${pedidos === 1 ? 'pedido' : 'pedidos'}`;
+
+  // Material de um número só (EPS, PIR e cola): cartão deitado.
+  if (!grupo.partes) {
+    return (
+      <article className={`@container relative flex items-center gap-3 overflow-hidden ${SUPERFICIE} p-5 text-[#141414] xl:col-span-4`}>
+        <Onda className={grupo.tom === 'amarelo' ? 'text-yellow-100' : 'text-[#ecebe7]'} />
+        <span className={`relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full ${SELO[grupo.tom]}`}><Icone className="h-7 w-7" aria-hidden="true" /></span>
+        <div className="relative min-w-0">
+          <h3 className="text-sm font-bold">{grupo.nome}</h3>
+          {semUso ? (
+            <p className="mt-1 text-sm text-[#9a978f]">Não usa neste período.</p>
+          ) : (
+            <strong className="block whitespace-nowrap text-[30px] font-bold tabular-nums leading-tight tracking-[-0.025em]">{quantidade(total, grupo.unidade)}</strong>
+          )}
+          {doMes !== null && !semUso && <p className="text-xs text-[#9a978f]">{num(doMes * 100)}% do total do mês</p>}
+          {!semUso && textoDosPedidos && <p className="text-xs text-[#66635d] @min-[380px]:hidden">{textoDosPedidos}</p>}
+        </div>
+        {!semUso && textoDosPedidos && (
+          <>
+            <span className="relative ml-auto hidden whitespace-nowrap border-l border-[#e6e5e1] py-2 pl-4 text-sm text-[#66635d] @min-[380px]:block">{textoDosPedidos}</span>
+            <button type="button" onClick={() => aoDetalhar(null, total)} aria-label={`Ver pedidos: ${grupo.nome}`} title="Ver pedidos" className={`relative ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full shadow-md transition hover:scale-105 active:scale-95 @min-[380px]:ml-0 ${SELO[grupo.tom]}`}>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </>
+        )}
+      </article>
+    );
+  }
+
   return (
-    <article className={`flex flex-col rounded-xl bg-white ring-1 ring-black/[0.07] shadow-[0_1px_2px_rgba(20,20,20,0.05)] p-4 text-[#141414] ${grupo.partes ? 'xl:col-span-3' : 'xl:col-span-4'}`}>
-      <header className="flex items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold text-[#66635d]">{grupo.nome}</h3>
-        {!semUso && medida && <span className="rounded-full bg-[#f1f1ee] px-2 py-0.5 text-[11px] font-semibold text-[#66635d]">{medida}</span>}
+    <article className={`@container flex flex-col ${SUPERFICIE} p-5 text-[#141414] xl:col-span-3`}>
+      <header className="flex items-center gap-3">
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${SELO[grupo.tom]}`}><Icone className="h-5 w-5" aria-hidden="true" /></span>
+        <h3 className="min-w-0 flex-1 text-[15px] font-bold leading-tight">{grupo.nome}</h3>
+        {!semUso && medida && <span className="shrink-0 whitespace-nowrap rounded-full bg-[#f1f1ee] px-2.5 py-1 text-[11px] font-semibold">{medida}</span>}
       </header>
 
       {semUso ? (
-        <p className="mt-2 text-sm text-[#9a978f]">Não usa neste período.</p>
+        <p className="mt-3 text-sm text-[#9a978f]">Não usa neste período.</p>
       ) : (
-        <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <strong className="text-[34px] font-bold tabular-nums leading-none tracking-[-0.025em]">{quantidade(total, grupo.unidade)}</strong>
-          {!!caixas && <span className="rounded-full bg-yellow-400 px-2.5 py-0.5 text-xs font-bold tabular-nums">{textoDeCaixas(caixas)}</span>}
+        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <strong className="text-[38px] font-bold tabular-nums leading-none tracking-[-0.025em]">{quantidade(total, grupo.unidade)}</strong>
+          {!!caixas && <span className="rounded-full bg-yellow-400 px-3 py-1 text-xs font-bold tabular-nums">{textoDeCaixas(caixas)}</span>}
         </p>
       )}
       {doMes !== null && !semUso && <p className="mt-1.5 text-xs text-[#9a978f]">{num(doMes * 100)}% do total do mês</p>}
@@ -163,7 +209,7 @@ const Cartao: React.FC<{
       {grupo.partes && partes.length > 0 && (
         <>
           {/* Quanto cada cor ou perfil pesa no total. */}
-          <div className="mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+          <div className="mt-4 flex h-3.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
             {partes.map((x, i) => (
               <i key={x.nome} title={x.nome} className="min-w-[3px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)]" style={{ flex: `${x.quantidade} 1 0%`, background: corDaParte(grupo.id, x.nome, i) }} />
             ))}
@@ -171,11 +217,13 @@ const Cartao: React.FC<{
           <ul className="-mx-2 mt-2">
             {aVista.map((x, i) => {
               const conteudo = (
-                <span className={`flex items-center gap-2.5 px-2 py-1.5 text-[13px] ${x === semCor ? 'font-semibold text-[#d4162f]' : ''}`}>
-                  <i className="h-2.5 w-2.5 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)]" style={{ background: corDaParte(grupo.id, x.nome, i) }} aria-hidden="true" />
+                <span className={`flex items-center gap-3 px-2 py-1.5 text-[13px] ${x === semCor ? 'font-semibold text-[#d4162f]' : ''}`}>
+                  <i className="h-3 w-3 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)]" style={{ background: corDaParte(grupo.id, x.nome, i) }} aria-hidden="true" />
                   <span className="truncate">{x.nome}</span>
-                  <b className="ml-auto shrink-0 font-semibold tabular-nums">{quantidade(x.quantidade, grupo.unidade)}</b>
-                  {emCaixas && <span className="w-[68px] shrink-0 text-right text-xs tabular-nums text-[#9a978f]">{textoDeCaixas(caixasDeTinta(x.quantidade))}</span>}
+                  <span className="ml-auto flex shrink-0 flex-col items-end @min-[240px]:flex-row @min-[240px]:items-baseline @min-[240px]:gap-2.5">
+                    <b className="font-semibold tabular-nums">{quantidade(x.quantidade, grupo.unidade)}</b>
+                    {emCaixas && <span className="text-xs tabular-nums text-[#9a978f] @min-[240px]:w-[68px] @min-[240px]:text-right">{textoDeCaixas(caixasDeTinta(x.quantidade))}</span>}
+                  </span>
                 </span>
               );
               return (
@@ -194,7 +242,12 @@ const Cartao: React.FC<{
           {todas ? 'Ver menos' : `Ver mais ${partes.length - PARTES_A_VISTA} ${partes.length - PARTES_A_VISTA === 1 ? singular : plural}`}
         </button>
       )}
-      {semCor && <p className="mt-3 rounded-lg bg-[#fdf0f1] px-2.5 py-1.5 text-[11px] font-semibold text-[#b3122a]">{quantidade(semCor.quantidade, grupo.unidade)} ({textoDeCaixas(caixasDeTinta(semCor.quantidade))}) sem cor: definir antes de comprar</p>}
+      {semCor && (
+        <p className="mt-3 flex items-center gap-2 rounded-lg bg-[#fdf0f1] px-2.5 py-2 text-[11px] font-semibold text-[#b3122a]">
+          <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{quantidade(semCor.quantidade, grupo.unidade)} ({textoDeCaixas(caixasDeTinta(semCor.quantidade))}) sem cor: definir antes de comprar</span>
+        </p>
+      )}
       {emCaixas && !semUso && <p className="mt-2 text-[11px] text-[#9a978f]">Caixa de {KG_POR_CAIXA_DE_TINTA} kg, arredondando para cima em cada cor.</p>}
 
       {!semUso && pedidos !== null && (
@@ -234,16 +287,19 @@ export const ProgramacaoVisaoGeral: React.FC<{ dados: ProgramacaoDoMes; nomeDoMe
   };
   const pedidosDoPeriodo = (g: Grupo) => new Set(doPeriodo.flatMap((s) => s.pedidos).filter((p) => Object.keys(p.consumo ?? {}).some((c) => entra(c, g.id, null))).map((p) => p.numero)).size;
 
-  const botaoDoPeriodo = (ativo: boolean) => `shrink-0 whitespace-nowrap rounded-lg px-4 py-1.5 text-sm font-semibold tabular-nums transition-colors ${ativo ? 'bg-[#141414] text-yellow-400' : 'text-[#66635d] hover:bg-white/70 hover:text-[#141414]'}`;
+  const botaoDoPeriodo = (ativo: boolean) => `shrink-0 whitespace-nowrap rounded-full px-5 py-2 text-sm font-bold tabular-nums transition active:scale-[0.97] ${ativo ? 'bg-yellow-400 text-[#141414] shadow-md' : 'bg-[#f1f1ee] text-[#33322f] hover:bg-[#e6e5e1]'}`;
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight">{nomeDoPeriodo}{semana && <span className="ml-2 text-sm font-semibold text-[#66635d]">{situacao(semana)}</span>}</h2>
-          <p className="text-xs text-[#66635d]">Material necessário, com {num(margem * 100)}% de segurança e sem descontar o estoque</p>
+      <div className={`flex flex-wrap items-center justify-between gap-3 ${SUPERFICIE} px-5 py-4`}>
+        <div className="flex items-center gap-3">
+          <CalendarDays className="h-7 w-7 shrink-0" aria-hidden="true" />
+          <div>
+            <h2 className="text-xl font-bold leading-tight tracking-tight">{nomeDoPeriodo}{semana && <span className="ml-2 text-sm font-semibold text-[#66635d]">{situacao(semana)}</span>}</h2>
+            <p className="text-xs text-[#66635d]">Material necessário, com {num(margem * 100)}% de segurança e sem descontar o estoque</p>
+          </div>
         </div>
-        <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-[#e9e8e4] p-1" role="group" aria-label="Período">
+        <div className="flex max-w-full gap-2 overflow-x-auto py-0.5" role="group" aria-label="Período">
           <button type="button" aria-pressed={sel === null} onClick={() => setSel(null)} className={botaoDoPeriodo(sel === null)}>Mês</button>
           {semanas.map((s, i) => (
             <button key={s.inicio} type="button" aria-pressed={sel === i} onClick={() => setSel(i)} className={botaoDoPeriodo(sel === i)}>{periodoDaSemana(s)}</button>
