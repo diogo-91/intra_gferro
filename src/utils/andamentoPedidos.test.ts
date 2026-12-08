@@ -9,21 +9,23 @@ const ordem = (pedido: string, coluna: string, status: CardProducao['status'] = 
 const quadro = (naColuna: CardProducao[], fila: CardProducao[] = [], concluidos: CardProducao[] = []): KanbanProducao =>
   ({ colunas: [{ nome: 'qualquer', cards: naColuna }], filaAguardando: fila, concluidos, atualizadoEm: '' });
 
-test('verde: concluído ou já na logística', () => {
-  const r = andamentoPorPedido(quadro([ordem('PD 00010', 'LOGÍSTICA', 'AGUARDANDO', 3)], [], [ordem('PD 00011', 'LOGÍSTICA', 'CONCLUIDO', 4)]));
+test('verde: na expedição, na logística ou concluído', () => {
+  const r = andamentoPorPedido(quadro([ordem('PD 00010', 'LOGÍSTICA', 'AGUARDANDO', 3), ordem('PD 00012', 'EXPEDIÇÃO', 'AGUARDANDO', 2)], [], [ordem('PD 00011', 'LOGÍSTICA', 'CONCLUIDO', 4)]));
   assert.equal(r[10].situacao, 'pronto');
   assert.equal(r[11].situacao, 'pronto');
+  assert.equal(r[12].situacao, 'pronto');
 });
 
-test('amarelo: começou e ainda não passou pela expedição', () => {
-  const r = andamentoPorPedido(quadro([ordem('PD 00020', 'EXPEDIÇÃO', 'AGUARDANDO', 2), ordem('PD 00021', 'CORTE', 'EM_PRODUCAO')]));
-  assert.deepEqual(r[20], { situacao: 'produzindo', setores: ['EXPEDIÇÃO'] });
+test('amarelo: começou e ainda não chegou na expedição', () => {
+  const r = andamentoPorPedido(quadro([ordem('PD 00020', 'COLAGEM', 'AGUARDANDO', 2), ordem('PD 00021', 'CORTE', 'EM_PRODUCAO')]));
+  assert.deepEqual(r[20], { situacao: 'produzindo', setores: ['COLAGEM'] });
   assert.deepEqual(r[21], { situacao: 'produzindo', setores: ['CORTE'] });
 });
 
 test('vermelho: nenhuma ordem começou', () => {
-  const r = andamentoPorPedido(quadro([], [ordem('PD 00030', 'CORTE'), ordem('PD 00030', 'CORTE/FORRO')]));
+  const r = andamentoPorPedido(quadro([], [ordem('PD 00030', 'CORTE'), ordem('PD 00030', 'CORTE/FORRO'), ordem('PD 00031', 'EXPEDIÇÃO')]));
   assert.deepEqual(r[30], { situacao: 'parado', setores: [] });
+  assert.deepEqual(r[31], { situacao: 'parado', setores: [] });
 });
 
 test('várias ordens: uma pronta e outra não deixam o pedido amarelo', () => {

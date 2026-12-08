@@ -2,7 +2,7 @@ import type { CardProducao, KanbanProducao } from '../types';
 
 // Em que pé cada pedido está na fábrica, pelo quadro do Apontamento. É o que pinta as linhas da Programação.
 
-/** pronto = passou pela expedição; produzindo = começou e ainda não passou; parado = nada começou. */
+/** pronto = chegou na expedição; produzindo = começou e ainda não chegou; parado = nada começou. */
 export type SituacaoNaFabrica = 'pronto' | 'produzindo' | 'parado';
 
 export interface AndamentoDoPedido {
@@ -11,11 +11,11 @@ export interface AndamentoDoPedido {
   setores: string[];
 }
 
-// Logística vem sempre depois da expedição: ordem que está lá já passou por ela.
-const passouDaExpedicao = (c: CardProducao) => c.status === 'CONCLUIDO' || c.coluna === 'LOGÍSTICA';
+// A coluna é a próxima etapa da ordem: estar na expedição quer dizer que a produção já acabou. Logística vem depois dela.
+const chegouNaExpedicao = (c: CardProducao) => c.status === 'CONCLUIDO' || c.coluna === 'EXPEDIÇÃO' || c.coluna === 'LOGÍSTICA';
 const comecou = (c: CardProducao) => c.status !== 'AGUARDANDO' || c.etapasConcluidas > 0;
 
-/** Um pedido pode ter várias ordens: só fica pronto quando todas passam pela expedição. */
+/** Um pedido pode ter várias ordens: só fica pronto quando todas chegam na expedição. */
 export function andamentoPorPedido(quadro: KanbanProducao): Record<number, AndamentoDoPedido> {
   const ordens = new Map<number, CardProducao[]>();
   for (const card of [...quadro.colunas.flatMap((c) => c.cards), ...quadro.filaAguardando, ...quadro.concluidos]) {
@@ -26,8 +26,9 @@ export function andamentoPorPedido(quadro: KanbanProducao): Record<number, Andam
 
   const pedidos: Record<number, AndamentoDoPedido> = {};
   for (const [numero, cards] of ordens) {
-    const faltam = cards.filter((c) => !passouDaExpedicao(c));
-    const situacao: SituacaoNaFabrica = faltam.length === 0 ? 'pronto' : cards.some(comecou) ? 'produzindo' : 'parado';
+    const faltam = cards.filter((c) => !chegouNaExpedicao(c));
+    // Ordem só de expedição (acessório) que ninguém tocou não conta como começada.
+    const situacao: SituacaoNaFabrica = !cards.some(comecou) ? 'parado' : faltam.length === 0 ? 'pronto' : 'produzindo';
     pedidos[numero] = { situacao, setores: situacao === 'produzindo' ? [...new Set(faltam.map((c) => c.coluna))] : [] };
   }
   return pedidos;

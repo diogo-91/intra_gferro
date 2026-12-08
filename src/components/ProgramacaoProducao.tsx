@@ -319,7 +319,7 @@ const CorteSeparado: React.FC<{ dia: DiaProgramado }> = ({ dia }) => (
 
 /** Cores das linhas pelo andamento na fábrica. */
 const SITUACOES: Record<SituacaoNaFabrica, { nome: string; fundo: string; barra: string; ponto: string }> = {
-  pronto: { nome: 'Passou pela expedição', fundo: 'bg-[#d5f0de]', barra: 'shadow-[inset_4px_0_0_#15803d]', ponto: 'bg-[#15803d]' },
+  pronto: { nome: 'Chegou na expedição', fundo: 'bg-[#d5f0de]', barra: 'shadow-[inset_4px_0_0_#15803d]', ponto: 'bg-[#15803d]' },
   produzindo: { nome: 'Em produção', fundo: 'bg-[#fdeea6]', barra: 'shadow-[inset_4px_0_0_#eab308]', ponto: 'bg-[#eab308]' },
   parado: { nome: 'Não começou', fundo: 'bg-[#fbdada]', barra: 'shadow-[inset_4px_0_0_#d4162f]', ponto: 'bg-[#d4162f]' },
 };
