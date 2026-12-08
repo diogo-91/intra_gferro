@@ -41,6 +41,7 @@ const VENDEDOR_LOJA: Record<string, string> = {
   'Edson Cavalcante': 'lucas',
   'EDSON RODRIGUES CAVALCANTE': 'lucas', // cadastro antigo do mesmo vendedor
   'LUCAS AMARAL COSTA': 'lucas',
+  'Lays Cardinali dos Santos': 'lucas',
 
   'SAMUEL WOLFGAN SILVA': 'paulo',
   'Elson Marcelo Braga da Silva': 'paulo',
