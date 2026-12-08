@@ -54,7 +54,7 @@ const Cartao: React.FC<{ className?: string; children: React.ReactNode }> = ({ c
 );
 
 const Indicador: React.FC<{ rotulo: string; valor: string; detalhe?: string; alerta?: boolean }> = ({ rotulo, valor, detalhe, alerta }) => (
-  <div className="rounded-2xl border border-[#edf0f6] bg-white p-4 text-[#0b1f4a] shadow-sm">
+  <div className={`rounded-2xl border border-t-4 bg-gradient-to-b to-white p-4 text-[#0b1f4a] shadow-sm ${alerta ? 'border-[#f6c9cf] border-t-[#e8243c] from-[#fde8ea]' : 'border-[#cfe0fb] border-t-[#0b5fd6] from-[#e4efff]'}`}>
     <small className="block text-xs font-semibold text-[#566179]">{rotulo}</small>
     <strong className={`mt-1 block text-2xl font-black tabular-nums leading-tight ${alerta ? 'text-[#d4162f]' : ''}`}>{valor}</strong>
     {detalhe && <span className="mt-0.5 block text-xs text-[#566179]">{detalhe}</span>}
@@ -632,10 +632,11 @@ export const ProgramacaoProducao: React.FC = () => {
 
   return (
     <div className="space-y-4 pb-12 text-[#0b1f4a]">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      {/* Na impressão o fundo não sai, por isso o texto volta a ser escuro. */}
+      <header className="flex flex-wrap items-start justify-between gap-3 rounded-3xl bg-gradient-to-r from-[#0b2a66] to-[#0b5fd6] p-5 shadow-lg print:bg-none print:p-0 print:shadow-none">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-black"><CalendarRange className="h-6 w-6 text-[#0b5fd6]" aria-hidden="true" /> Programação de Produção</h1>
-          <p className="mt-1 max-w-3xl text-sm text-[#566179]">
+          <h1 className="flex items-center gap-2 text-2xl font-black text-white print:text-[#0b1f4a]"><CalendarRange className="h-6 w-6 text-[#8fc0ff] print:text-[#0b5fd6]" aria-hidden="true" /> Programação de Produção</h1>
+          <p className="mt-1 max-w-3xl text-sm text-[#d5e4ff] print:text-[#566179]">
             Proposta do agente de PCP com a carteira do Nomus{dados?.ultimaSync ? ` (sincronizada em ${new Date(dados.ultimaSync).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })})` : ''}.
             O PCP pode editar à mão e gravar cada semana; nada é escrito no Nomus.
           </p>
@@ -671,9 +672,9 @@ export const ProgramacaoProducao: React.FC = () => {
         </div>
       </header>
 
-      <div className="flex gap-5 border-b border-[#e3e7ef] text-sm font-bold print:hidden" role="tablist">
+      <div className="inline-flex gap-1 rounded-2xl bg-[#d9e7fd] p-1 text-sm font-bold print:hidden" role="tablist">
         {([['material', 'Material'], ['programacao', 'Programação']] as const).map(([id, nome]) => (
-          <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`-mb-px border-b-2 px-1 py-2 ${aba === id ? 'border-[#0b5fd6] text-[#0b5fd6]' : 'border-transparent text-[#566179] hover:text-[#0b1f4a]'}`}>{nome}</button>
+          <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`rounded-xl px-5 py-2 ${aba === id ? 'bg-[#0b5fd6] text-white shadow' : 'text-[#0b3d91] hover:bg-white/70'}`}>{nome}</button>
         ))}
       </div>
 

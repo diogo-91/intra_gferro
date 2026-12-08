@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, CalendarDays, Eye, X } from 'lucide-react';
-import { num, type MateriaisProgramacao, type ProgramacaoDoMes, type Quantidade, type SemanaProgramada } from '../programacaoProducao';
+import { num, semAcento, type MateriaisProgramacao, type ProgramacaoDoMes, type Quantidade, type SemanaProgramada } from '../programacaoProducao';
 import { Ilustracao } from './EstoqueDashboard';
 
 // Dashboard > Programação > Material: um cartão por material, com o que o período escolhido (mês ou semana) precisa.
@@ -13,6 +13,9 @@ interface Grupo {
   nome: string;
   /** Desenho emprestado da tela de Estoque. */
   desenho: string;
+  /** Cor do cartão: a forte (texto, barras) e a clara (fundo). */
+  cor: string;
+  fundo: string;
   unidade: Unidade;
   total: (m: MateriaisProgramacao) => number;
   /** Perfis ou cores do material, e como chamá-los. */
@@ -21,14 +24,25 @@ interface Grupo {
 }
 
 const GRUPOS: Grupo[] = [
-  { id: 'bobina', nome: 'Bobina das telhas', desenho: 'Bobinas', unidade: 't', total: (m) => m.bobinaKg, partes: (m) => m.bobinaPorPerfil, chamadas: ['perfil', 'perfis'] },
-  { id: 'bobinaForro', nome: 'Bobina do forro', desenho: 'Bobinas', unidade: 't', total: (m) => m.bobinaForroKg ?? 0, partes: (m) => m.bobinaForroPorCor ?? [], chamadas: ['cor', 'cores'] },
-  { id: 'tinta', nome: 'Tinta', desenho: 'Tintas', unidade: 'kg', total: (m) => m.tintaKg, partes: (m) => m.tintaPorCor, chamadas: ['cor', 'cores'] },
-  { id: 'forroPvc', nome: 'Forro PVC', desenho: 'Placas de EPS', unidade: 'm', total: (m) => m.forroPvcM ?? 0, partes: (m) => m.forroPvcPorCor ?? [], chamadas: ['cor', 'cores'] },
-  { id: 'eps', nome: 'EPS', desenho: 'Blocos de EPS', unidade: 'm', total: (m) => m.epsM },
-  { id: 'pir', nome: 'PIR', desenho: 'Placas de PIR', unidade: 'm', total: (m) => m.pirM },
-  { id: 'cola', nome: 'Cola', desenho: 'Cola', unidade: 'tubos', total: (m) => m.colaTubos },
+  { id: 'bobina', nome: 'Bobina das telhas', desenho: 'Bobinas', cor: '#0b5fd6', fundo: '#e4efff', unidade: 't', total: (m) => m.bobinaKg, partes: (m) => m.bobinaPorPerfil, chamadas: ['perfil', 'perfis'] },
+  { id: 'bobinaForro', nome: 'Bobina do forro', desenho: 'Bobinas', cor: '#a8560a', fundo: '#fdeedb', unidade: 't', total: (m) => m.bobinaForroKg ?? 0, partes: (m) => m.bobinaForroPorCor ?? [], chamadas: ['cor', 'cores'] },
+  { id: 'tinta', nome: 'Tinta', desenho: 'Tintas', cor: '#6d28d9', fundo: '#efe8ff', unidade: 'kg', total: (m) => m.tintaKg, partes: (m) => m.tintaPorCor, chamadas: ['cor', 'cores'] },
+  { id: 'forroPvc', nome: 'Forro PVC', desenho: 'Placas de EPS', cor: '#0f766e', fundo: '#dcf3ef', unidade: 'm', total: (m) => m.forroPvcM ?? 0, partes: (m) => m.forroPvcPorCor ?? [], chamadas: ['cor', 'cores'] },
+  { id: 'eps', nome: 'EPS', desenho: 'Blocos de EPS', cor: '#0369a1', fundo: '#dff1fc', unidade: 'm', total: (m) => m.epsM },
+  { id: 'pir', nome: 'PIR', desenho: 'Placas de PIR', cor: '#8a6100', fundo: '#fdf3cc', unidade: 'm', total: (m) => m.pirM },
+  { id: 'cola', nome: 'Cola', desenho: 'Cola', cor: '#b4145a', fundo: '#fde4ef', unidade: 'tubos', total: (m) => m.colaTubos },
 ];
+
+/** Cor de verdade de cada tinta, forro e PVC, para reconhecer no olho. A primeira que o nome começar vale. */
+const AMOSTRAS: [string, string][] = [
+  ['amadeirado escuro', '#6b3f1d'], ['amadeirado claro', '#c8925a'], ['amadeirado', '#a0662f'], ['cumaru', '#8a4b25'], ['imbuia', '#4e3220'],
+  ['branco', '#ffffff'], ['preto', '#1f2430'], ['natural', '#c3cad4'], ['bege', '#d9c3a0'], ['ceramica', '#b4532a'], ['aco corten', '#96451c'],
+  ['marrom sepia', '#4f3526'], ['marrom castanho', '#6b3a2a'], ['marrom', '#7c4a2d'],
+  ['cinza grafite', '#454d59'], ['cinza claro', '#c9d1dc'], ['cinza', '#8b95a5'],
+  ['verde escuro', '#14532d'], ['verde claro', '#5fd68a'], ['verde', '#169a47'],
+  ['azul del rey', '#1b3fb5'], ['azul', '#2f7be8'], ['vermelho', '#d92d2d'], ['amarelo', '#f5c518'], ['laranja', '#f2761b'],
+];
+const amostra = (nome: string) => AMOSTRAS.find(([comeco]) => semAcento(nome).startsWith(comeco))?.[1];
 
 /** Quantas cores o cartão mostra antes do "ver todas". */
 const PARTES_A_VISTA = 5;
@@ -123,31 +137,37 @@ const Cartao: React.FC<{
   const aVista = todas ? partes : partes.slice(0, PARTES_A_VISTA);
   const [singular, plural] = grupo.chamadas ?? ['', ''];
   return (
-    <article className="flex flex-col rounded-2xl border border-[#edf0f6] bg-white p-4 text-[#0b1f4a] shadow-sm">
-      <div className="flex items-start justify-between gap-2">
+    <article className="flex flex-col overflow-hidden rounded-2xl border border-[#e3e7ef] bg-white text-[#0b1f4a] shadow-sm" style={{ borderTop: `5px solid ${grupo.cor}` }}>
+      <div className="flex items-start justify-between gap-2 px-4 py-3" style={{ background: grupo.fundo }}>
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="h-11 w-12 shrink-0"><Ilustracao categoria={grupo.desenho} /></span>
-          <h3 className="text-base font-bold leading-tight">
+          <span className="h-12 w-14 shrink-0 rounded-xl bg-white p-1 shadow-sm"><Ilustracao categoria={grupo.desenho} /></span>
+          <h3 className="text-base font-black leading-tight" style={{ color: grupo.cor }}>
             {grupo.nome}
-            <span className="block text-[11px] font-medium text-[#566179]">{grupo.partes ? `${partes.length} ${partes.length === 1 ? singular : plural}` : grupo.unidade === 'tubos' ? 'em tubos' : 'em metros'}</span>
+            <span className="block text-[11px] font-semibold text-[#3d4763]">{grupo.partes ? `${partes.length} ${partes.length === 1 ? singular : plural}` : grupo.unidade === 'tubos' ? 'em tubos' : 'em metros'}</span>
           </h3>
         </div>
         {semUso && <span className="shrink-0 rounded-lg bg-neutral-400 px-2.5 py-0.5 text-xs font-bold text-white">Não usa</span>}
         {semCor && <span className="shrink-0 rounded-lg bg-[#e8243c] px-2.5 py-0.5 text-xs font-bold text-white">Atenção</span>}
       </div>
 
+      <div className="flex flex-1 flex-col px-4 pb-4">
       <div className="mt-4 flex">
-        <div className="min-w-0 flex-1"><small className="block text-xs text-[#566179]">Precisa</small><strong className="block text-2xl font-black tabular-nums leading-tight">{quantidade(total, grupo.unidade)}</strong></div>
+        <div className="min-w-0 flex-1"><small className="block text-xs text-[#566179]">Precisa</small><strong className="block text-2xl font-black tabular-nums leading-tight" style={{ color: grupo.cor }}>{quantidade(total, grupo.unidade)}</strong></div>
         <div className="min-w-0 flex-1 border-l border-[#e3e7ef] pl-3"><small className="block text-xs text-[#566179]">Pedidos</small><strong className="block text-2xl font-black tabular-nums leading-tight">{pedidos === null ? '–' : num(pedidos)}</strong></div>
       </div>
 
       {grupo.partes && partes.length > 0 && (
         <ul className="mt-4 space-y-2">
-          {aVista.map((x) => {
+          {aVista.map((x, i) => {
+            // Cor de verdade; sem ela (perfil), tons da cor do cartão; "a definir", vermelho.
+            const tinta = x === semCor ? '#e8243c' : amostra(x.nome) ?? (i % 2 ? `${grupo.cor}99` : grupo.cor);
             const conteudo = (
               <>
-                <span className="flex justify-between gap-2 text-xs"><span className="truncate">{x.nome}</span><b className="shrink-0 tabular-nums">{quantidade(x.quantidade, grupo.unidade)}</b></span>
-                <span className="mt-0.5 block h-1.5 overflow-hidden rounded-full bg-[#e6e9f0]"><i className={`block h-full rounded-full ${x === semCor ? 'bg-[#e8243c]' : 'bg-[#0b5fd6]'}`} style={{ width: `${Math.min(100, (x.quantidade / total) * 100)}%` }} /></span>
+                <span className="flex items-center gap-1.5 text-xs">
+                  <i className="h-3 w-3 shrink-0 rounded-full ring-1 ring-black/20" style={{ background: tinta }} aria-hidden="true" />
+                  <span className="truncate">{x.nome}</span><b className="ml-auto shrink-0 tabular-nums">{quantidade(x.quantidade, grupo.unidade)}</b>
+                </span>
+                <span className="mt-1 block h-2 overflow-hidden rounded-full bg-[#e6e9f0]"><i className="block h-full rounded-full ring-1 ring-inset ring-black/20" style={{ width: `${Math.min(100, (x.quantidade / total) * 100)}%`, background: tinta }} /></span>
               </>
             );
             return (
@@ -161,7 +181,7 @@ const Cartao: React.FC<{
         </ul>
       )}
       {partes.length > PARTES_A_VISTA && (
-        <button type="button" aria-expanded={todas} onClick={() => setTodas((v) => !v)} className="mt-2 self-start text-xs font-bold text-[#0b5fd6]">
+        <button type="button" aria-expanded={todas} onClick={() => setTodas((v) => !v)} className="mt-2 self-start text-xs font-bold" style={{ color: grupo.cor }}>
           {todas ? 'Ver menos' : `Ver mais ${partes.length - PARTES_A_VISTA} ${partes.length - PARTES_A_VISTA === 1 ? singular : plural}`}
         </button>
       )}
@@ -169,16 +189,17 @@ const Cartao: React.FC<{
       <div className="mt-auto">
         {doMes !== null && !semUso && (
           <>
-            <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#e6e9f0]"><i className="block h-full rounded-full bg-[#18c964]" style={{ width: `${Math.min(100, doMes * 100)}%` }} /></div>
+            <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#e6e9f0]"><i className="block h-full rounded-full" style={{ width: `${Math.min(100, doMes * 100)}%`, background: grupo.cor }} /></div>
             <span className="mt-1.5 block text-[11px] text-[#566179]">{num(doMes * 100)}% do total do mês</span>
           </>
         )}
         {semCor && <p className="mt-2 text-[11px] font-semibold text-[#d4162f]">{quantidade(semCor.quantidade, grupo.unidade)} sem cor: definir antes de comprar</p>}
         {pedidos !== null && !semUso && (
-          <button type="button" onClick={() => aoDetalhar(null, total)} aria-label={`Ver pedidos: ${grupo.nome}`} className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[#d7e3f7] bg-white px-2.5 py-1 text-xs font-bold text-[#0b5fd6] hover:bg-[#eaf3ff]">
+          <button type="button" onClick={() => aoDetalhar(null, total)} aria-label={`Ver pedidos: ${grupo.nome}`} className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white hover:brightness-110" style={{ background: grupo.cor }}>
             <Eye className="h-3.5 w-3.5" aria-hidden="true" /> Ver pedidos
           </button>
         )}
+      </div>
       </div>
     </article>
   );
@@ -209,7 +230,7 @@ export const ProgramacaoVisaoGeral: React.FC<{ dados: ProgramacaoDoMes; nomeDoMe
   };
   const pedidosDoPeriodo = (g: Grupo) => new Set(doPeriodo.flatMap((s) => s.pedidos).filter((p) => Object.keys(p.consumo ?? {}).some((c) => entra(c, g.id, null))).map((p) => p.numero)).size;
 
-  const botaoDoPeriodo = (ativo: boolean) => `shrink-0 rounded-xl border px-3 py-1.5 text-sm font-bold ${ativo ? 'border-[#0b5fd6] bg-[#0b5fd6] text-white shadow' : 'border-[#e3e7ef] bg-white hover:border-[#0b5fd6]'}`;
+  const botaoDoPeriodo = (ativo: boolean) => `shrink-0 rounded-xl border px-3 py-1.5 text-sm font-bold ${ativo ? 'border-[#0b5fd6] bg-[#0b5fd6] text-white shadow' : 'border-[#bcd3f7] bg-[#e4efff] text-[#0b3d91] hover:border-[#0b5fd6]'}`;
 
   return (
     <div className="space-y-3">
