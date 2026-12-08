@@ -4,6 +4,7 @@
 
 import PDFDocument from 'pdfkit';
 import {
+  ETAPAS_ADIANTADAS,
   SETORES,
   dataBr,
   diaCurto,
@@ -128,6 +129,9 @@ function observacoes(p: PedidoDoDia): string {
     p.novo ? 'novo' : '',
     p.temRecebivel ? '' : 'quitado',
     p.foraDaCarteira ? 'saiu da carteira' : '',
+    p.cortadoEm ? `corte ${diaCurto(p.cortadoEm)}` : '',
+    p.forroCortadoEm ? `forro ${diaCurto(p.forroCortadoEm)}` : '',
+    p.pintadoEm ? `pintura ${diaCurto(p.pintadoEm)}` : '',
   ].filter(Boolean).join(', ');
 }
 
@@ -205,6 +209,22 @@ function desenharDia(doc: PDFDoc, { programacao, semana, dia }: DiaDoRelatorio, 
     const quando = id === 'corte' || id === 'corteForro' ? dia.corte : id === 'logistica' ? dia.carrega : dia.dia;
     return { celulas: [nome, diaComNome(quando), num(u.m2), num(u.capacidade), `${num(u.ocupacao)}%`], cor: u.ocupacao > 100 ? '#b91c1c' : undefined };
   }));
+
+  for (const etapa of ETAPAS_ADIANTADAS) {
+    const lista = dia.adiantados?.[etapa.id] ?? [];
+    if (!lista.length) continue;
+    const bobina = lista.reduce((t, a) => t + a.bobinaKg, 0);
+    titulo(doc, `Adiantar: ${etapa.nome.toLowerCase()}, ${diaComNome(etapa.id === 'pintura' ? dia.dia : dia.corte)}${bobina > 0 ? ` (${num(bobina)} kg de bobina)` : ''}`);
+    tabela(doc, [
+      { titulo: 'Pedido', largura: 70 },
+      { titulo: 'Cliente', largura: 260 },
+      { titulo: 'Metros', largura: 70, direita: true },
+      { titulo: 'Programado para', largura: 130 },
+    ], [
+      ...lista.map((a): Linha => ({ celulas: [`${a.codigo}${a.parte ? ` (${a.parte.numero}/${a.parte.de})` : ''}`, a.cliente, num(a.m), diaComNome(a.producao)] })),
+      { celulas: ['Total', '', num(lista.reduce((t, a) => t + a.m, 0)), ''], negrito: true, fundo: '#f6f8fc' },
+    ]);
+  }
 
   titulo(doc, `Material do dia (a bobina precisa estar no corte, ${diaComNome(dia.corte)})`);
   tabela(doc, [

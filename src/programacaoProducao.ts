@@ -48,7 +48,30 @@ export interface PedidoDoDia {
   foraDaCarteira: boolean;
   /** Pedido maior que a capacidade de um dia, dividido em dias seguidos (cada parte carrega no dia seguinte). */
   parte?: { numero: number; de: number } | null;
+  /** Etapa adiantada para um dia anterior (data), quando o setor tinha folga. */
+  cortadoEm?: string | null;
+  forroCortadoEm?: string | null;
+  pintadoEm?: string | null;
 }
+
+/** Serviço de um dia seguinte feito neste dia porque o setor tinha folga. */
+export interface Adiantado {
+  numero: number;
+  codigo: string;
+  cliente: string;
+  parte: { numero: number; de: number } | null;
+  /** Dia em que o pedido está programado (colagem e expedição). */
+  producao: string;
+  m: number;
+  /** Bobina que precisa estar disponível para este corte (zero na chapa forro e na pintura). */
+  bobinaKg: number;
+}
+
+export const ETAPAS_ADIANTADAS = [
+  { id: 'corte', nome: 'Corte da telha' },
+  { id: 'corteForro', nome: 'Corte da chapa forro' },
+  { id: 'pintura', nome: 'Pintura' },
+] as const;
 
 export interface ParadaCarga { cidade: string; entregas: number; kg: number; m2: number; pedidos: string[] }
 
@@ -82,6 +105,7 @@ export interface DiaProgramado {
   materiaisComMargem: MateriaisProgramacao;
   pedidos: PedidoDoDia[];
   cargas: CargaDoDia[];
+  adiantados?: Record<(typeof ETAPAS_ADIANTADAS)[number]['id'], Adiantado[]>;
 }
 
 export interface GrupoProgramacao {

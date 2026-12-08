@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, CalendarRange, Factory, FileDown, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
 import {
+  ETAPAS_ADIANTADAS,
   SETORES,
   dataBr,
   diaCurto,
@@ -175,6 +176,38 @@ const opcoes = (pedidos: PedidoDoDia[], campo: (p: PedidoDoDia) => string) =>
 
 const rotaDe = (p: PedidoDoDia) => (p.rotaNumero == null ? 'Sem rota' : `Rota ${p.rotaNumero}`);
 
+/** O que os setores com folga fazem neste dia por conta dos dias seguintes. */
+const Adiantados: React.FC<{ dia: DiaProgramado }> = ({ dia }) => {
+  const etapas = ETAPAS_ADIANTADAS.map((e) => ({ ...e, lista: dia.adiantados?.[e.id] ?? [], quando: e.id === 'pintura' ? dia.dia : dia.corte })).filter((e) => e.lista.length);
+  if (!etapas.length) return null;
+  return (
+    <Cartao>
+      <h4 className="text-sm font-bold">Adiantar neste dia <span className="font-medium text-[#566179]">(pedidos dos próximos dias, para o setor não ficar parado)</span></h4>
+      <div className="mt-3 grid gap-4 lg:grid-cols-3">
+        {etapas.map((e) => {
+          const bobina = e.lista.reduce((t, a) => t + a.bobinaKg, 0);
+          return (
+            <div key={e.id}>
+              <p className="text-xs font-bold">{e.nome} · {rotuloCurto(e.quando)}</p>
+              <p className="text-[11px] text-[#566179]">{e.lista.length} pedidos · {num(e.lista.reduce((t, a) => t + a.m, 0))} m{bobina > 0 && ` · ${num(bobina)} kg de bobina`}</p>
+              <ul className="mt-1.5 max-h-56 divide-y divide-[#edf0f6] overflow-y-auto text-xs print:max-h-none">
+                {e.lista.map((a) => (
+                  <li key={`${a.numero}-${a.parte?.numero ?? 0}`} className="flex items-center gap-2 py-1" title={a.cliente}>
+                    <b className="whitespace-nowrap">{a.codigo}{a.parte && ` (${a.parte.numero}/${a.parte.de})`}</b>
+                    <span className="min-w-0 flex-1 truncate text-[#566179]">{a.cliente}</span>
+                    <span className="whitespace-nowrap tabular-nums">{num(a.m)} m</span>
+                    <span className="whitespace-nowrap text-[#8a93a8]">de {diaCurto(a.producao)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+    </Cartao>
+  );
+};
+
 const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao?: VisaoDaCarteira }> = ({ dia, margem, edicao, visao }) => {
   const [adicionando, setAdicionando] = useState(false);
   const [filtro, setFiltro] = useState(SEM_FILTRO);
@@ -213,6 +246,8 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
         <h4 className="mt-5 text-sm font-bold">Material do dia <span className="font-medium text-[#566179]">(com {num(margem * 100)}% de segurança; a bobina precisa estar no corte, {nomeDoDia(dia.corte).toLowerCase()} {diaCurto(dia.corte)})</span></h4>
         <div className="mt-2"><Materiais m={dia.materiaisComMargem} /></div>
       </Cartao>
+
+      <Adiantados dia={dia} />
 
       <Cartao className="overflow-hidden p-0">
         <div className="flex flex-wrap items-center gap-2 px-5 pt-4">
@@ -274,6 +309,9 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
                     {p.codigo}
                     {p.parte && <span className="ml-1 rounded bg-[#f59a14] px-1 py-px text-[9px] font-bold text-white" title={`Pedido maior que a capacidade de um dia, dividido em ${p.parte.de} dias; cada parte carrega no dia útil seguinte`}>PARTE {p.parte.numero}/{p.parte.de}</span>}
                     {p.novo && <span className="ml-1 rounded bg-[#0b5fd6] px-1 py-px text-[9px] font-bold text-white">NOVO</span>}
+                    {([['CORTE', p.cortadoEm], ['FORRO', p.forroCortadoEm], ['PINTURA', p.pintadoEm]] as const).map(([rotulo, em]) => em && (
+                      <span key={rotulo} className="ml-1 rounded bg-[#fff4d6] px-1 py-px text-[9px] font-bold text-[#8a5a00]" title={`Etapa adiantada para ${rotuloCurto(em)}`}>{rotulo} {diaCurto(em)}</span>
+                    ))}
                     {p.foraDaCarteira && <span className="ml-1 rounded bg-[#d4162f] px-1 py-px text-[9px] font-bold text-white" title="Entregue, cancelado ou baixado depois que a semana foi gravada">SAIU DA CARTEIRA</span>}
                     {!p.temRecebivel && <span className="ml-1 rounded bg-neutral-200 px-1 py-px text-[9px] font-bold text-neutral-600" title="Sem valor a receber na entrega">QUITADO</span>}
                   </td>
@@ -665,7 +703,7 @@ export const ProgramacaoProducao: React.FC = () => {
                 <h2 className="text-base font-bold">Capacidade da semana por setor</h2>
                 <p className="mb-3 text-xs text-[#566179]">
                   Metros programados frente à capacidade × {semana.dias.length} dias úteis (sem feriados). O setor perto de 100% é o gargalo.
-                  {semana.dias.length > 0 && ` O corte é adiantado em 1 dia: corta de ${rotuloCurto(semana.dias[0].corte)} a ${rotuloCurto(semana.dias[semana.dias.length - 1].corte)}.`}
+                  {semana.dias.length > 0 && ` O corte é adiantado em 1 dia: corta de ${rotuloCurto(semana.dias[0].corte)} a ${rotuloCurto(semana.dias[semana.dias.length - 1].corte)}. Com folga, corte e pintura adiantam os dias seguintes.`}
                 </p>
                 <BarrasSetores setores={semana.setores} />
               </Cartao>
