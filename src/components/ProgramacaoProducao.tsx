@@ -71,12 +71,12 @@ const Cartao: React.FC<{ className?: string; children: React.ReactNode }> = ({ c
 );
 
 const Indicador: React.FC<{ rotulo: string; valor: string; detalhe?: string; alerta?: boolean }> = ({ rotulo, valor, detalhe, alerta }) => (
-  <div className="bg-white px-5 py-4 text-[#141414]">
+  <div className="bg-white px-4 py-3 text-[#141414]">
     <small className="flex items-center gap-1.5 text-xs font-medium text-[#66635d]">
       {alerta && <i className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#e8243c]" aria-hidden="true" />}
       {rotulo}
     </small>
-    <strong className={`mt-1.5 block text-2xl font-bold tabular-nums leading-tight tracking-tight 2xl:text-[28px] ${alerta ? 'text-[#d4162f]' : ''}`}>{valor}</strong>
+    <strong className={`mt-1.5 block text-xl font-bold tabular-nums leading-tight tracking-tight ${alerta ? 'text-[#d4162f]' : ''}`}>{valor}</strong>
     {detalhe && <span className="mt-1 block text-xs text-[#9a978f]">{detalhe}</span>}
   </div>
 );
@@ -658,45 +658,45 @@ export const ProgramacaoProducao: React.FC = () => {
   return (
     <div className="space-y-4 pb-12 text-[#141414]">
       {/* Na impressão o fundo não sai, por isso o texto volta a ser escuro. */}
-      <header className="relative overflow-hidden rounded-2xl bg-[#141414] px-6 py-6 print:bg-transparent print:p-0">
+      <header className="relative overflow-hidden rounded-2xl bg-[#141414] px-5 py-4 print:bg-transparent print:p-0">
         <FundoDoCabecalho />
         <div className="relative flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <ChartNoAxesCombined className="hidden h-14 w-14 shrink-0 text-yellow-400 sm:block print:hidden" strokeWidth={2.25} aria-hidden="true" />
+          <ChartNoAxesCombined className="hidden h-9 w-9 shrink-0 text-yellow-400 sm:block print:hidden" strokeWidth={2.25} aria-hidden="true" />
           <div>
-          <h1 className="text-[28px] font-bold leading-tight tracking-tight text-white print:text-[#141414]">Programação de Produção</h1>
-          <p className="mt-0.5 text-xs text-neutral-400 print:text-[#66635d]">
+          <h1 className="text-xl font-bold leading-tight tracking-tight text-white print:text-[#141414]">Programação de Produção</h1>
+          <p className="mt-0.5 text-[11px] text-neutral-400 print:text-[#66635d]">
             Carteira do Nomus{dados?.ultimaSync ? ` sincronizada em ${new Date(dados.ultimaSync).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}. Nada é escrito no Nomus.
           </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <label className="flex items-center rounded-xl bg-[#1f1f1f] pl-3 text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b]">
+          <label className="flex items-center rounded-lg bg-[#1f1f1f] pl-3 text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b]">
             <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <select value={mes} onChange={(e) => setMes(e.target.value)} className="cursor-pointer appearance-none bg-transparent py-2.5 pl-2.5 pr-9 text-sm font-semibold [&>option]:text-[#141414]" aria-label="Mês da programação">
+            <select value={mes} onChange={(e) => setMes(e.target.value)} className="cursor-pointer appearance-none bg-transparent py-2 pl-2 pr-9 text-xs font-semibold [&>option]:text-[#141414]" aria-label="Mês da programação">
               {meses.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
             </select>
             <ChevronDown className="pointer-events-none -ml-7 mr-3 h-4 w-4 shrink-0" aria-hidden="true" />
           </label>
-          <button type="button" onClick={() => carregar(mes)} disabled={carregando} className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f1f1f] px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b] active:scale-[0.97] disabled:opacity-40">
+          <button type="button" onClick={() => carregar(mes)} disabled={carregando} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f1f1f] px-3 py-2 text-xs font-semibold text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b] active:scale-[0.97] disabled:opacity-40">
             <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} aria-hidden="true" /> Recalcular
           </button>
           {aba === 'programacao' && (
           <>
-          <button type="button" onClick={() => setVerRegras(true)} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f1f1f] px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b] active:scale-[0.97] disabled:opacity-40">
+          <button type="button" onClick={() => setVerRegras(true)} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f1f1f] px-3 py-2 text-xs font-semibold text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b] active:scale-[0.97] disabled:opacity-40">
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" /> Regras
           </button>
-          <button type="button" onClick={() => window.print()} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f1f1f] px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b] active:scale-[0.97] disabled:opacity-40">
+          <button type="button" onClick={() => window.print()} disabled={!dados} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f1f1f] px-3 py-2 text-xs font-semibold text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b] active:scale-[0.97] disabled:opacity-40">
             <Printer className="h-4 w-4" aria-hidden="true" /> Imprimir
           </button>
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#1f1f1f] py-1 pl-3 pr-1 ring-1 ring-white/15">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-[#1f1f1f] py-0.5 pl-3 pr-0.5 ring-1 ring-white/15">
             {([['de', 'De'], ['ate', 'até']] as const).map(([campo, rotulo]) => (
-              <label key={campo} className="flex items-center gap-1.5 text-sm font-medium text-neutral-400">
+              <label key={campo} className="flex items-center gap-1.5 text-xs font-medium text-neutral-400">
                 {rotulo}
-                <input type="date" value={periodo[campo]} onChange={(e) => setPeriodoEscolhido({ ...periodo, [campo]: e.target.value })} className="rounded-xl bg-transparent px-1 py-1 text-sm font-semibold text-white [color-scheme:dark] hover:bg-white/10" />
+                <input type="date" value={periodo[campo]} onChange={(e) => setPeriodoEscolhido({ ...periodo, [campo]: e.target.value })} className="rounded-xl bg-transparent px-1 py-1 text-xs font-semibold text-white [color-scheme:dark] hover:bg-white/10" />
               </label>
             ))}
-            <button type="button" onClick={() => void gerarRelatorio()} disabled={!periodo.de || !periodo.ate || gerando} className="inline-flex items-center gap-1.5 rounded-xl bg-yellow-400 px-3 py-1.5 text-sm font-bold text-[#141414] transition hover:bg-yellow-300 active:scale-[0.97] disabled:opacity-50">
+            <button type="button" onClick={() => void gerarRelatorio()} disabled={!periodo.de || !periodo.ate || gerando} className="inline-flex items-center gap-1.5 rounded-xl bg-yellow-400 px-3 py-1.5 text-xs font-bold text-[#141414] transition hover:bg-yellow-300 active:scale-[0.97] disabled:opacity-50">
               {gerando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />} Gerar relatório completo
             </button>
           </div>
@@ -706,10 +706,10 @@ export const ProgramacaoProducao: React.FC = () => {
         </div>
       </header>
 
-      <div className="flex flex-wrap gap-3 print:hidden" role="tablist">
+      <div className="flex flex-wrap gap-2 print:hidden" role="tablist">
         {([['material', 'Material', Box], ['programacao', 'Programação', CalendarDays]] as const).map(([id, nome, Icone]) => (
-          <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`inline-flex items-center gap-2.5 rounded-full px-7 py-3 text-sm font-bold transition active:scale-[0.97] ${aba === id ? 'bg-[#141414] text-white shadow-lg' : 'bg-white text-[#33322f] ring-1 ring-black/[0.06] hover:bg-[#f9f9f8]'}`}>
-            <Icone className={`h-5 w-5 ${aba === id ? 'text-yellow-400' : ''}`} aria-hidden="true" /> {nome}
+          <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold transition active:scale-[0.97] ${aba === id ? 'bg-[#141414] text-white shadow-lg' : 'bg-white text-[#33322f] ring-1 ring-black/[0.06] hover:bg-[#f9f9f8]'}`}>
+            <Icone className={`h-4 w-4 ${aba === id ? 'text-yellow-400' : ''}`} aria-hidden="true" /> {nome}
           </button>
         ))}
       </div>

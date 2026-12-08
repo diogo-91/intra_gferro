@@ -163,23 +163,23 @@ const Cartao: React.FC<{
   // Material de um número só (EPS, PIR e cola): cartão deitado.
   if (!grupo.partes) {
     return (
-      <article className={`@container relative flex items-center gap-3 overflow-hidden ${SUPERFICIE} p-5 text-[#141414] xl:col-span-4`}>
+      <article className={`@container relative flex items-center gap-3 overflow-hidden ${SUPERFICIE} px-4 py-3 text-[#141414] xl:col-span-4`}>
         <Onda className={grupo.tom === 'amarelo' ? 'text-yellow-100' : 'text-[#ecebe7]'} />
-        <span className={`relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full ${SELO[grupo.tom]}`}><Icone className="h-7 w-7" aria-hidden="true" /></span>
+        <span className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${SELO[grupo.tom]}`}><Icone className="h-5 w-5" aria-hidden="true" /></span>
         <div className="relative min-w-0">
-          <h3 className="text-sm font-bold">{grupo.nome}</h3>
+          <h3 className="text-xs font-bold">{grupo.nome}</h3>
           {semUso ? (
-            <p className="mt-1 text-sm text-[#9a978f]">Não usa neste período.</p>
+            <p className="mt-1 text-xs text-[#9a978f]">Não usa neste período.</p>
           ) : (
-            <strong className="block whitespace-nowrap text-[30px] font-bold tabular-nums leading-tight tracking-[-0.025em]">{quantidade(total, grupo.unidade)}</strong>
+            <strong className="block whitespace-nowrap text-[22px] font-bold tabular-nums leading-tight tracking-[-0.025em]">{quantidade(total, grupo.unidade)}</strong>
           )}
           {doMes !== null && !semUso && <p className="text-xs text-[#9a978f]">{num(doMes * 100)}% do total do mês</p>}
           {!semUso && textoDosPedidos && <p className="text-xs text-[#66635d] @min-[380px]:hidden">{textoDosPedidos}</p>}
         </div>
         {!semUso && textoDosPedidos && (
           <>
-            <span className="relative ml-auto hidden whitespace-nowrap border-l border-[#e6e5e1] py-2 pl-4 text-sm text-[#66635d] @min-[380px]:block">{textoDosPedidos}</span>
-            <button type="button" onClick={() => aoDetalhar(null, total)} aria-label={`Ver pedidos: ${grupo.nome}`} title="Ver pedidos" className={`relative ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full shadow-md transition hover:scale-105 active:scale-95 @min-[380px]:ml-0 ${SELO[grupo.tom]}`}>
+            <span className="relative ml-auto hidden whitespace-nowrap border-l border-[#e6e5e1] py-1.5 pl-4 text-xs text-[#66635d] @min-[380px]:block">{textoDosPedidos}</span>
+            <button type="button" onClick={() => aoDetalhar(null, total)} aria-label={`Ver pedidos: ${grupo.nome}`} title="Ver pedidos" className={`relative ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-md transition hover:scale-105 active:scale-95 @min-[380px]:ml-0 ${SELO[grupo.tom]}`}>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </>
@@ -189,27 +189,27 @@ const Cartao: React.FC<{
   }
 
   return (
-    <article className={`@container flex flex-col ${SUPERFICIE} p-5 text-[#141414] xl:col-span-3`}>
-      <header className="flex items-center gap-3">
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${SELO[grupo.tom]}`}><Icone className="h-5 w-5" aria-hidden="true" /></span>
-        <h3 className="min-w-0 flex-1 text-[15px] font-bold leading-tight">{grupo.nome}</h3>
-        {!semUso && medida && <span className="shrink-0 whitespace-nowrap rounded-full bg-[#f1f1ee] px-2.5 py-1 text-[11px] font-semibold">{medida}</span>}
+    <article className={`@container flex flex-col ${SUPERFICIE} p-4 text-[#141414] xl:col-span-3`}>
+      <header className="flex items-center gap-2.5">
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${SELO[grupo.tom]}`}><Icone className="h-4 w-4" aria-hidden="true" /></span>
+        <h3 className="min-w-0 flex-1 text-[13px] font-bold leading-tight">{grupo.nome}</h3>
+        {!semUso && medida && <span className="shrink-0 whitespace-nowrap rounded-full bg-[#f1f1ee] px-2 py-0.5 text-[10px] font-semibold">{medida}</span>}
       </header>
 
       {semUso ? (
-        <p className="mt-3 text-sm text-[#9a978f]">Não usa neste período.</p>
+        <p className="mt-2 text-xs text-[#9a978f]">Não usa neste período.</p>
       ) : (
-        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <strong className="text-[38px] font-bold tabular-nums leading-none tracking-[-0.025em]">{quantidade(total, grupo.unidade)}</strong>
-          {!!caixas && <span className="rounded-full bg-yellow-400 px-3 py-1 text-xs font-bold tabular-nums">{textoDeCaixas(caixas)}</span>}
+        <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <strong className="text-[26px] font-bold tabular-nums leading-none tracking-[-0.025em]">{quantidade(total, grupo.unidade)}</strong>
+          {!!caixas && <span className="rounded-full bg-yellow-400 px-2.5 py-0.5 text-[11px] font-bold tabular-nums">{textoDeCaixas(caixas)}</span>}
         </p>
       )}
-      {doMes !== null && !semUso && <p className="mt-1.5 text-xs text-[#9a978f]">{num(doMes * 100)}% do total do mês</p>}
+      {doMes !== null && !semUso && <p className="mt-1 text-[11px] text-[#9a978f]">{num(doMes * 100)}% do total do mês</p>}
 
       {grupo.partes && partes.length > 0 && (
         <>
           {/* Quanto cada cor ou perfil pesa no total. */}
-          <div className="mt-4 flex h-3.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+          <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
             {partes.map((x, i) => (
               <i key={x.nome} title={x.nome} className="min-w-[3px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)]" style={{ flex: `${x.quantidade} 1 0%`, background: corDaParte(grupo.id, x.nome, i) }} />
             ))}
@@ -217,12 +217,12 @@ const Cartao: React.FC<{
           <ul className="-mx-2 mt-2">
             {aVista.map((x, i) => {
               const conteudo = (
-                <span className={`flex items-center gap-3 px-2 py-1.5 text-[13px] ${x === semCor ? 'font-semibold text-[#d4162f]' : ''}`}>
-                  <i className="h-3 w-3 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)]" style={{ background: corDaParte(grupo.id, x.nome, i) }} aria-hidden="true" />
+                <span className={`flex items-center gap-2 px-2 py-1 text-xs ${x === semCor ? 'font-semibold text-[#d4162f]' : ''}`}>
+                  <i className="h-2.5 w-2.5 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.2)]" style={{ background: corDaParte(grupo.id, x.nome, i) }} aria-hidden="true" />
                   <span className="truncate">{x.nome}</span>
-                  <span className="ml-auto flex shrink-0 flex-col items-end @min-[240px]:flex-row @min-[240px]:items-baseline @min-[240px]:gap-2.5">
+                  <span className="ml-auto flex shrink-0 flex-col items-end @min-[210px]:flex-row @min-[210px]:items-baseline @min-[210px]:gap-2">
                     <b className="font-semibold tabular-nums">{quantidade(x.quantidade, grupo.unidade)}</b>
-                    {emCaixas && <span className="text-xs tabular-nums text-[#9a978f] @min-[240px]:w-[68px] @min-[240px]:text-right">{textoDeCaixas(caixasDeTinta(x.quantidade))}</span>}
+                    {emCaixas && <span className="text-[11px] tabular-nums text-[#9a978f] @min-[210px]:w-[56px] @min-[210px]:text-right">{textoDeCaixas(caixasDeTinta(x.quantidade))}</span>}
                   </span>
                 </span>
               );
@@ -287,16 +287,16 @@ export const ProgramacaoVisaoGeral: React.FC<{ dados: ProgramacaoDoMes; nomeDoMe
   };
   const pedidosDoPeriodo = (g: Grupo) => new Set(doPeriodo.flatMap((s) => s.pedidos).filter((p) => Object.keys(p.consumo ?? {}).some((c) => entra(c, g.id, null))).map((p) => p.numero)).size;
 
-  const botaoDoPeriodo = (ativo: boolean) => `shrink-0 whitespace-nowrap rounded-full px-5 py-2 text-sm font-bold tabular-nums transition active:scale-[0.97] ${ativo ? 'bg-yellow-400 text-[#141414] shadow-md' : 'bg-[#f1f1ee] text-[#33322f] hover:bg-[#e6e5e1]'}`;
+  const botaoDoPeriodo = (ativo: boolean) => `shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold tabular-nums transition active:scale-[0.97] ${ativo ? 'bg-yellow-400 text-[#141414] shadow-md' : 'bg-[#f1f1ee] text-[#33322f] hover:bg-[#e6e5e1]'}`;
 
   return (
     <div className="space-y-3">
-      <div className={`flex flex-wrap items-center justify-between gap-3 ${SUPERFICIE} px-5 py-4`}>
+      <div className={`flex flex-wrap items-center justify-between gap-3 ${SUPERFICIE} px-4 py-2.5`}>
         <div className="flex items-center gap-3">
-          <CalendarDays className="h-7 w-7 shrink-0" aria-hidden="true" />
+          <CalendarDays className="h-5 w-5 shrink-0" aria-hidden="true" />
           <div>
-            <h2 className="text-xl font-bold leading-tight tracking-tight">{nomeDoPeriodo}{semana && <span className="ml-2 text-sm font-semibold text-[#66635d]">{situacao(semana)}</span>}</h2>
-            <p className="text-xs text-[#66635d]">Material necessário, com {num(margem * 100)}% de segurança e sem descontar o estoque</p>
+            <h2 className="text-base font-bold leading-tight tracking-tight">{nomeDoPeriodo}{semana && <span className="ml-2 text-xs font-semibold text-[#66635d]">{situacao(semana)}</span>}</h2>
+            <p className="text-[11px] text-[#66635d]">Material necessário, com {num(margem * 100)}% de segurança e sem descontar o estoque</p>
           </div>
         </div>
         <div className="flex max-w-full gap-2 overflow-x-auto py-0.5" role="group" aria-label="Período">
