@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, Box, CalendarDays, ChartNoAxesCombined, ChevronDown, Factory, FileDown, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Box, CalendarDays, ChartNoAxesCombined, ChevronDown, Factory, FileDown, ListChecks, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
 import {
   ETAPAS_ADIANTADAS,
   SETORES,
@@ -25,6 +25,7 @@ import {
   type SemanaProgramada,
   type UsoDosSetores,
 } from '../programacaoProducao';
+import { ProgramacaoCalendario } from './ProgramacaoCalendario';
 import { ProgramacaoCargas, type VisaoDaCarteira } from './ProgramacaoCargas';
 import { ProgramacaoIncluirPedido } from './ProgramacaoIncluirPedido';
 import { ProgramacaoRegras } from './ProgramacaoRegras';
@@ -495,7 +496,7 @@ export const ProgramacaoProducao: React.FC = () => {
   const [recado, setRecado] = useState<{ erro: boolean; texto: string } | null>(null);
   const [verRegras, setVerRegras] = useState(false);
   /** A tela abre na visão geral do material; a programação (semanas e dias) fica na outra aba. */
-  const [aba, setAba] = useState<'material' | 'programacao'>('material');
+  const [aba, setAba] = useState<'material' | 'programacao' | 'calendario'>('material');
   /** Período escolhido para o relatório; null = acompanha o dia aberto na tela. */
   const [periodoEscolhido, setPeriodoEscolhido] = useState<{ de: string; ate: string } | null>(null);
   const [gerando, setGerando] = useState(false);
@@ -707,7 +708,7 @@ export const ProgramacaoProducao: React.FC = () => {
       </header>
 
       <div className="flex flex-wrap gap-2 print:hidden" role="tablist">
-        {([['material', 'Material', Box], ['programacao', 'Programação', CalendarDays]] as const).map(([id, nome, Icone]) => (
+        {([['material', 'Material', Box], ['programacao', 'Programação', ListChecks], ['calendario', 'Calendário', CalendarDays]] as const).map(([id, nome, Icone]) => (
           <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold transition active:scale-[0.97] ${aba === id ? 'bg-[#141414] text-white shadow-lg' : 'bg-white text-[#33322f] ring-1 ring-black/[0.06] hover:bg-[#f9f9f8]'}`}>
             <Icone className={`h-4 w-4 ${aba === id ? 'text-yellow-400' : ''}`} aria-hidden="true" /> {nome}
           </button>
@@ -745,6 +746,22 @@ export const ProgramacaoProducao: React.FC = () => {
           dados={dados}
           nomeDoMes={meses.find((m) => m.id === dados.mes)?.nome ?? dados.mes}
           aoAbrirSemana={(i) => { setSemanaSel(i); setDiaSel(0); setPeriodoEscolhido(null); setAba('programacao'); }}
+        />
+      )}
+
+      {dados && aba === 'calendario' && (
+        <ProgramacaoCalendario
+          key={dados.mes}
+          dados={dados}
+          nomeDoMes={meses.find((m) => m.id === dados.mes)?.nome ?? dados.mes}
+          aoAbrirDia={(semanaDoDia, diaAberto) => {
+            setSemanaSel(semanaDoDia);
+            setDiaSel(diaAberto);
+            setPeriodoEscolhido(null);
+            setAba('programacao');
+            // a tabela do dia fica lá embaixo: leva a tela até ela
+            setTimeout(() => document.getElementById('programacao-diaria')?.scrollIntoView({ block: 'start' }), 50);
+          }}
         />
       )}
 
@@ -876,6 +893,7 @@ export const ProgramacaoProducao: React.FC = () => {
 
               <Grupos semana={semana} />
 
+              <div id="programacao-diaria" className="print:hidden" />
               <Cartao className="print:hidden">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="text-base font-bold">Programação diária</h2>
