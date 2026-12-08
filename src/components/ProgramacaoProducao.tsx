@@ -27,6 +27,7 @@ import {
 } from '../programacaoProducao';
 import { ProgramacaoCalendario, type PosicaoCalendario } from './ProgramacaoCalendario';
 import { ProgramacaoBusca, type AlvoDaBusca } from './ProgramacaoBusca';
+import type { AndamentoDoPedido, SituacaoNaFabrica } from '../utils/andamentoPedidos';
 import { ProgramacaoCargas, type VisaoDaCarteira } from './ProgramacaoCargas';
 import { ProgramacaoIncluirPedido } from './ProgramacaoIncluirPedido';
 import { ProgramacaoRegras } from './ProgramacaoRegras';
@@ -316,7 +317,24 @@ const CorteSeparado: React.FC<{ dia: DiaProgramado }> = ({ dia }) => (
   </div>
 );
 
-const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao?: VisaoDaCarteira; destaque?: Destaque }> = ({ dia, margem, edicao, visao, destaque }) => {
+/** Cores das linhas pelo andamento na fábrica. */
+const SITUACOES: Record<SituacaoNaFabrica, { nome: string; fundo: string; barra: string; ponto: string }> = {
+  pronto: { nome: 'Passou pela expedição', fundo: 'bg-[#d5f0de]', barra: 'shadow-[inset_4px_0_0_#15803d]', ponto: 'bg-[#15803d]' },
+  produzindo: { nome: 'Em produção', fundo: 'bg-[#fdeea6]', barra: 'shadow-[inset_4px_0_0_#eab308]', ponto: 'bg-[#eab308]' },
+  parado: { nome: 'Não começou', fundo: 'bg-[#fbdada]', barra: 'shadow-[inset_4px_0_0_#d4162f]', ponto: 'bg-[#d4162f]' },
+};
+
+/** `pedidos` null = ainda sem resposta do Apontamento; as linhas ficam sem cor. */
+interface Fabrica { pedidos: Record<number, AndamentoDoPedido> | null; falhou: boolean }
+
+/** Pedido que não está no quadro do Apontamento ainda não começou nada. */
+const andamentoDe = (fabrica: Fabrica | undefined, numero: number): (AndamentoDoPedido & { semOrdem?: boolean }) | null =>
+  !fabrica?.pedidos ? null : fabrica.pedidos[numero] ?? { situacao: 'parado', setores: [], semOrdem: true };
+
+const dicaDoAndamento = (a: AndamentoDoPedido & { semOrdem?: boolean }) =>
+  a.semOrdem ? 'Não começou: sem ordem de produção no Apontamento' : a.setores.length ? `Em produção: ${a.setores.join(', ')}` : SITUACOES[a.situacao].nome;
+
+const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao?: VisaoDaCarteira; destaque?: Destaque; fabrica?: Fabrica }> = ({ dia, margem, edicao, visao, destaque, fabrica }) => {
   const [adicionando, setAdicionando] = useState(false);
   const [filtro, setFiltro] = useState(SEM_FILTRO);
   const linhaDestacada = useRef<HTMLTableRowElement>(null);
@@ -383,6 +401,17 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
           )}
         </div>
         {adicionando && edicao?.painelAdicionar}
+        {fabrica?.pedidos && (
+          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 pt-3 text-xs print:hidden" aria-label="Andamento na fábrica">
+            {(Object.keys(SITUACOES) as SituacaoNaFabrica[]).map((s) => (
+              <li key={s} className="flex items-center gap-1.5">
+                <span className={`h-2.5 w-2.5 rounded-full ${SITUACOES[s].ponto}`} aria-hidden="true" />
+                {SITUACOES[s].nome} <b className="tabular-nums">{dia.pedidos.filter((x) => andamentoDe(fabrica, x.numero)?.situacao === s).length}</b>
+              </li>
+            ))}
+          </ul>
+        )}
+        {fabrica?.falhou && !fabrica.pedidos && <p className="px-5 pt-3 text-xs text-[#d4162f] print:hidden">Sem contato com o Apontamento: pedidos sem cor.</p>}
         {visao && (
           <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-xs print:hidden">
             <label className="flex items-center gap-1.5 rounded-lg border border-neutral-200 px-2 py-1.5">
@@ -415,9 +444,13 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
             </thead>
             <tbody className="divide-y divide-[#efeeeb]">
               {filtrando && linhas.length === 0 && <tr><td colSpan={12} className="px-3 py-3 text-[#66635d]">Nenhum pedido do dia com esse filtro.</td></tr>}
-              {linhas.map(({ p, i }) => (
-                <tr key={p.codigo} ref={destaque?.numero === p.numero ? linhaDestacada : undefined} className={destaque?.numero === p.numero ? 'bg-yellow-200' : p.novo ? 'bg-[#fdf6d3]' : ''}>
-                  <td className="px-2 py-1 tabular-nums text-[#9a978f]">
+              {linhas.map(({ p, i }) => {
+                const andamento = andamentoDe(fabrica, p.numero);
+                const marcado = destaque?.numero === p.numero;
+                const fundo = andamento ? SITUACOES[andamento.situacao].fundo : marcado ? 'bg-yellow-200' : p.novo ? 'bg-[#fdf6d3]' : '';
+                return (
+                <tr key={p.codigo} ref={marcado ? linhaDestacada : undefined} title={andamento ? dicaDoAndamento(andamento) : undefined} className={`${fundo} ${marcado ? 'outline outline-2 -outline-offset-2 outline-[#141414]' : ''}`}>
+                  <td className={`px-2 py-1 tabular-nums text-[#66635d] ${andamento ? SITUACOES[andamento.situacao].barra : ''}`}>
                     <div className="flex items-center gap-1">
                       <span className="w-4">{i + 1}</span>
                       {edicao && !filtrando && (
@@ -452,7 +485,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
                       : p.aReceberNoDia > 0 ? moeda(p.aReceberNoDia) : <span className="text-[#9a978f]">—</span>}
                   </td>
                   {edicao && (
-                    <td className={`sticky right-0 whitespace-nowrap px-2 py-1 shadow-[-6px_0_6px_-6px_rgba(11,31,74,0.18)] print:hidden ${destaque?.numero === p.numero ? 'bg-yellow-200' : p.novo ? 'bg-[#fdf6d3]' : 'bg-white'}`}>
+                    <td className={`sticky right-0 whitespace-nowrap px-2 py-1 shadow-[-6px_0_6px_-6px_rgba(11,31,74,0.18)] print:hidden ${fundo || 'bg-white'}`}>
                       <div className="flex items-center gap-1">
                         <select
                           value=""
@@ -480,7 +513,8 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
                     </td>
                   )}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -543,6 +577,20 @@ export const ProgramacaoProducao: React.FC = () => {
   }, []);
 
   useEffect(() => { void carregar(mes); }, [mes, carregar]);
+
+  /** Andamento na fábrica: relê a cada minuto enquanto a programação está aberta. */
+  const [fabrica, setFabrica] = useState<Fabrica>({ pedidos: null, falhou: false });
+  useEffect(() => {
+    if (aba !== 'programacao') return;
+    let cancelado = false;
+    const buscar = () => fetch('/api/producao/andamento-pedidos', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
+      .then((corpo) => { if (!cancelado) setFabrica({ pedidos: corpo.pedidos, falhou: false }); })
+      .catch(() => { if (!cancelado) setFabrica((f) => ({ ...f, falhou: true })); });
+    void buscar();
+    const repete = setInterval(buscar, 60_000);
+    return () => { cancelado = true; clearInterval(repete); };
+  }, [aba, dados?.geradoEm]);
 
   useEffect(() => {
     if (!alvo || dados?.mes !== alvo.mes) return;
@@ -980,7 +1028,7 @@ export const ProgramacaoProducao: React.FC = () => {
               {diaDoCorteSeparado && <div className="print:hidden"><CorteSeparado dia={diaDoCorteSeparado} /></div>}
               {dia && (
                 <div className="print:hidden">
-                  <Dia key={dia.dia} dia={dia} margem={p?.margemDeMaterial ?? 0.1} destaque={destaque?.dia === dia.dia ? destaque : undefined} edicao={edicao} visao={{ disponiveis: dados.disponiveis, semanas: dados.semanas, semanaInicio: semana.inicio }} />
+                  <Dia key={dia.dia} dia={dia} fabrica={fabrica} margem={p?.margemDeMaterial ?? 0.1} destaque={destaque?.dia === dia.dia ? destaque : undefined} edicao={edicao} visao={{ disponiveis: dados.disponiveis, semanas: dados.semanas, semanaInicio: semana.inicio }} />
                 </div>
               )}
               {/* Na impressão saem o corte de sábado e todos os dias da semana. */}

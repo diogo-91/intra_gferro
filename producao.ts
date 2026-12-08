@@ -57,6 +57,8 @@ export async function getKanbanProducao(): Promise<KanbanProducao> {
       .finally(() => {
         cacheKanbanEmAndamento = null;
       });
+    // Com cache, ninguém espera essa busca: sem isto, uma falha do Apontamento derrubava o servidor.
+    cacheKanbanEmAndamento.catch((erro) => console.error('Erro ao atualizar o kanban do Apontamento:', erro.message));
   }
 
   return cacheKanban?.dado ?? (await cacheKanbanEmAndamento);

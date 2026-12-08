@@ -12,6 +12,7 @@ import { getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, ge
 import { lerPainelEstoque } from './estoque';
 import { descartarSemana, gravarRegras, gravarSemana, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
 import { gerarPdfProgramacao } from './pdfProgramacao';
+import { andamentoPorPedido } from './src/utils/andamentoPedidos';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
 import { gerarPdfResumoVendas } from './pdfResumoVendas';
 import { gerarPdfRelatorioFinanceiro } from './pdfRelatorioFinanceiro';
@@ -1142,6 +1143,16 @@ Contexto da GFERRO:
     } catch (error: any) {
       console.error('Erro ao buscar kanban de produção no Apontamento:', error);
       res.status(500).json({ error: 'Erro ao buscar dados do Apontamento de Produção', details: error.message });
+    }
+  });
+
+  // Situação de cada pedido na fábrica (cores da Programação). Só números de pedido e setores.
+  app.get('/api/producao/andamento-pedidos', async (_req, res) => {
+    try {
+      res.json({ pedidos: andamentoPorPedido(await getKanbanProducao()) });
+    } catch (error: any) {
+      console.error('Erro ao buscar o andamento dos pedidos no Apontamento:', error);
+      res.status(502).json({ error: 'Erro ao buscar dados do Apontamento de Produção' });
     }
   });
 
