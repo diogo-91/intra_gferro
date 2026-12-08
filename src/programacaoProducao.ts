@@ -19,6 +19,12 @@ export interface MateriaisProgramacao {
   bobinaPorPerfil: Quantidade[];
   chapaForroM: number;
   chapaForroPorCor: Quantidade[];
+  /** Bobina da chapa forro (uma por cor): fora de bobinaKg. */
+  bobinaForroKg?: number;
+  bobinaForroPorCor?: Quantidade[];
+  /** Forro de PVC (comprado pronto) das telhas forro PVC. */
+  forroPvcM?: number;
+  forroPvcPorCor?: Quantidade[];
   epsM: number;
   pirM: number;
   colaTubos: number;

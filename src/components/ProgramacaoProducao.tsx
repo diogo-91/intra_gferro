@@ -102,10 +102,15 @@ const ListaQtd: React.FC<{ titulo: string; total: string; itens: { nome: string;
   </div>
 );
 
+/** Colunas dos quadros de material em tela larga, conforme quantos aparecem. */
+const COLUNAS_DE_MATERIAL: Record<number, string> = { 4: 'xl:grid-cols-4', 5: 'xl:grid-cols-5', 6: 'xl:grid-cols-3' };
+
 const Materiais: React.FC<{ m: MateriaisProgramacao }> = ({ m }) => (
-  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+  <div className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${COLUNAS_DE_MATERIAL[4 + Number(!!m.bobinaForroKg) + Number(!!m.forroPvcM)]}`}>
     <ListaQtd titulo="Bobina" total={`${num(m.bobinaKg)} kg`} itens={m.bobinaPorPerfil} unidade="kg" />
+    {!!m.bobinaForroKg && <ListaQtd titulo="Bobina do forro" total={`${num(m.bobinaForroKg)} kg`} itens={m.bobinaForroPorCor ?? []} unidade="kg" />}
     <ListaQtd titulo="Chapa forro" total={`${num(m.chapaForroM)} m`} itens={m.chapaForroPorCor} unidade="m" />
+    {!!m.forroPvcM && <ListaQtd titulo="Forro PVC" total={`${num(m.forroPvcM)} m`} itens={m.forroPvcPorCor ?? []} unidade="m" />}
     <ListaQtd titulo="Isolante e cola" total={`${num(m.colaTubos)} tubos`} itens={[{ nome: 'EPS (m)', quantidade: m.epsM }, { nome: 'PIR (m)', quantidade: m.pirM }].filter((x) => x.quantidade > 0)} unidade="" />
     <ListaQtd titulo="Tinta" total={`${num(m.tintaKg, 1)} kg`} itens={m.tintaPorCor} unidade="kg" casas={1} />
   </div>
@@ -218,17 +223,21 @@ const QUADROS_DE_CORTE = [['corte', 'Corte da telha'], ['corteForro', 'Corte da 
 /** As tabelas do que cortar: telha e chapa forro. `para` é a produção que o corte atende; o resto é adiantado. */
 const TabelasDeCorte: React.FC<{ lista: ListaDeCorte }> = ({ lista }) => (
   <>
-    {QUADROS_DE_CORTE.map(([setor, nome]) => lista[setor].length > 0 && (
+    {QUADROS_DE_CORTE.map(([setor, nome]) => {
+      const kg = lista[setor].reduce((t, l) => t + l.bobinaKg, 0);
+      const comBobina = setor === 'corte' || kg > 0; // a chapa forro sai de bobina própria
+      const bobina = setor === 'corte' ? 'bobina' : 'bobina do forro';
+      return lista[setor].length > 0 && (
       <Cartao key={setor} className="overflow-hidden p-0">
         <h4 className="px-5 pt-4 text-sm font-bold">
-          {nome} <span className="font-medium text-[#566179]">({lista[setor].length} pedidos · {num(lista[setor].reduce((t, l) => t + l.m, 0))} m{setor === 'corte' && ` · ${num(lista[setor].reduce((t, l) => t + l.bobinaKg, 0))} kg de bobina`})</span>
+          {nome} <span className="font-medium text-[#566179]">({lista[setor].length} pedidos · {num(lista[setor].reduce((t, l) => t + l.m, 0))} m{comBobina && ` · ${num(kg)} kg de ${bobina}`})</span>
         </h4>
         <div className="mt-2 max-h-96 overflow-auto print:max-h-none">
           <table className="w-full min-w-[720px] text-left text-xs">
             <thead className="bg-[#f6f8fc] text-[11px] uppercase tracking-wide text-[#566179]">
               <tr>
                 <th className="px-3 py-2">#</th><th className="px-2 py-2">Pedido</th><th className="px-2 py-2">Cliente</th><th className="px-2 py-2">Perfil</th><th className="px-2 py-2">Cor</th>
-                <th className="px-2 py-2 text-right">Metros</th>{setor === 'corte' && <th className="px-2 py-2 text-right">Bobina (kg)</th>}<th className="px-3 py-2">Produção</th>
+                <th className="px-2 py-2 text-right">Metros</th>{comBobina && <th className="px-2 py-2 text-right">{bobina} (kg)</th>}<th className="px-3 py-2">Produção</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf0f6]">
@@ -240,7 +249,7 @@ const TabelasDeCorte: React.FC<{ lista: ListaDeCorte }> = ({ lista }) => (
                   <td className="px-2 py-1.5">{l.perfil}</td>
                   <td className="px-2 py-1.5">{l.cor}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{num(l.m)}</td>
-                  {setor === 'corte' && <td className="px-2 py-1.5 text-right tabular-nums">{num(l.bobinaKg)}</td>}
+                  {comBobina && <td className="px-2 py-1.5 text-right tabular-nums">{l.bobinaKg > 0 ? num(l.bobinaKg) : '—'}</td>}
                   <td className="whitespace-nowrap px-3 py-1.5">
                     {rotuloCurto(l.producao)}
                     {l.adiantado && <span className="ml-1 rounded bg-[#fff4d6] px-1 py-px text-[9px] font-bold text-[#8a5a00]">ADIANTADO</span>}
@@ -251,7 +260,8 @@ const TabelasDeCorte: React.FC<{ lista: ListaDeCorte }> = ({ lista }) => (
           </table>
         </div>
       </Cartao>
-    ))}
+      );
+    })}
   </>
 );
 

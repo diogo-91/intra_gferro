@@ -116,8 +116,12 @@ function linhasDeMaterial(com: MateriaisProgramacao, sem: MateriaisProgramacao):
   };
   total('Bobina', com.bobinaKg, sem.bobinaKg, 'kg');
   detalhes(com.bobinaPorPerfil, sem.bobinaPorPerfil, 'kg');
+  total('Bobina do forro', com.bobinaForroKg ?? 0, sem.bobinaForroKg ?? 0, 'kg');
+  detalhes(com.bobinaForroPorCor ?? [], sem.bobinaForroPorCor ?? [], 'kg');
   total('Chapa forro', com.chapaForroM, sem.chapaForroM, 'm');
   detalhes(com.chapaForroPorCor, sem.chapaForroPorCor, 'm');
+  total('Forro PVC', com.forroPvcM ?? 0, sem.forroPvcM ?? 0, 'm');
+  detalhes(com.forroPvcPorCor ?? [], sem.forroPvcPorCor ?? [], 'm');
   total('Isolante EPS', com.epsM, sem.epsM, 'm');
   total('Isolante PIR', com.pirM, sem.pirM, 'm');
   total('Cola', com.colaTubos, sem.colaTubos, 'tubos');
@@ -152,7 +156,8 @@ function desenharListasDeCorte(doc: PDFDoc, lista: ListaDeCorte, setores: Pick<D
     if (!linhas.length) continue;
     const u = setores[setor];
     const bobina = linhas.reduce((t, l) => t + l.bobinaKg, 0);
-    titulo(doc, `${nome} — ${num(u.m2)} de ${num(u.capacidade)} m (${num(u.ocupacao)}%)${bobina > 0 ? ` · ${num(bobina)} kg de bobina` : ''}`);
+    const tipo = setor === 'corte' ? 'bobina' : 'bobina do forro'; // a chapa forro sai de outra bobina
+    titulo(doc, `${nome} — ${num(u.m2)} de ${num(u.capacidade)} m (${num(u.ocupacao)}%)${bobina > 0 ? ` · ${num(bobina)} kg de ${tipo}` : ''}`);
     tabela(doc, [
       { titulo: '#', largura: 22, direita: true },
       { titulo: 'Pedido', largura: 64 },
@@ -160,7 +165,7 @@ function desenharListasDeCorte(doc: PDFDoc, lista: ListaDeCorte, setores: Pick<D
       { titulo: 'Perfil', largura: 90 },
       { titulo: 'Cor', largura: 110 },
       { titulo: 'Metros', largura: 55, direita: true },
-      { titulo: 'Bobina (kg)', largura: 60, direita: true },
+      { titulo: setor === 'corte' ? 'Bobina (kg)' : 'Bob. forro (kg)', largura: 60, direita: true },
       { titulo: 'Produção', largura: 100 },
     ], [
       ...linhas.map((l, i): Linha => ({
@@ -344,9 +349,9 @@ function desenharAvisos(doc: PDFDoc, avisos: string[]) {
 /** Soma o material de vários dias, juntando os detalhes pelo nome (perfil ou cor). */
 function somarMateriais(lista: MateriaisProgramacao[]): MateriaisProgramacao {
   const total = (campo: 'bobinaKg' | 'chapaForroM' | 'epsM' | 'pirM' | 'colaTubos' | 'tintaKg') => lista.reduce((t, m) => t + m[campo], 0);
-  const porNome = (campo: 'bobinaPorPerfil' | 'chapaForroPorCor' | 'tintaPorCor'): Quantidade[] => {
+  const porNome = (campo: 'bobinaPorPerfil' | 'chapaForroPorCor' | 'bobinaForroPorCor' | 'forroPvcPorCor' | 'tintaPorCor'): Quantidade[] => {
     const soma = new Map<string, number>();
-    for (const x of lista.flatMap((m) => m[campo])) soma.set(x.nome, (soma.get(x.nome) ?? 0) + x.quantidade);
+    for (const x of lista.flatMap((m) => m[campo] ?? [])) soma.set(x.nome, (soma.get(x.nome) ?? 0) + x.quantidade);
     return [...soma].map(([nome, quantidade]) => ({ nome, quantidade })).sort((a, b) => b.quantidade - a.quantidade);
   };
   return {
@@ -354,6 +359,10 @@ function somarMateriais(lista: MateriaisProgramacao[]): MateriaisProgramacao {
     bobinaPorPerfil: porNome('bobinaPorPerfil'),
     chapaForroM: total('chapaForroM'),
     chapaForroPorCor: porNome('chapaForroPorCor'),
+    bobinaForroKg: lista.reduce((t, m) => t + (m.bobinaForroKg ?? 0), 0),
+    bobinaForroPorCor: porNome('bobinaForroPorCor'),
+    forroPvcM: lista.reduce((t, m) => t + (m.forroPvcM ?? 0), 0),
+    forroPvcPorCor: porNome('forroPvcPorCor'),
     epsM: total('epsM'),
     pirM: total('pirM'),
     colaTubos: total('colaTubos'),
