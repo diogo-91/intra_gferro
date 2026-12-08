@@ -52,6 +52,8 @@ export interface PedidoDoDia {
   cortadoEm?: string | null;
   forroCortadoEm?: string | null;
   pintadoEm?: string | null;
+  /** Metros de chapa forro a cortar. */
+  forroM?: number;
 }
 
 /** Serviço de um dia seguinte feito neste dia porque o setor tinha folga. */
@@ -59,6 +61,8 @@ export interface Adiantado {
   numero: number;
   codigo: string;
   cliente: string;
+  perfil?: string;
+  cor?: string;
   parte: { numero: number; de: number } | null;
   /** Dia em que o pedido está programado (colagem e expedição). */
   producao: string;
@@ -72,6 +76,30 @@ export const ETAPAS_ADIANTADAS = [
   { id: 'corteForro', nome: 'Corte da chapa forro' },
   { id: 'pintura', nome: 'Pintura' },
 ] as const;
+
+export interface LinhaDeCorte extends Adiantado {
+  adiantado: boolean;
+}
+
+/**
+ * O que cortar no dia do corte de `dia`: primeiro o da produção desse dia que ainda não foi cortado, depois o
+ * adiantado de outros dias.
+ */
+export function listaDeCorte(dia: DiaProgramado): { corte: LinhaDeCorte[]; corteForro: LinhaDeCorte[] } {
+  const doDia = (m: (p: PedidoDoDia) => number, feitoEm: (p: PedidoDoDia) => string | null | undefined, comBobina: boolean): LinhaDeCorte[] =>
+    dia.pedidos.filter((p) => m(p) > 0 && !feitoEm(p)).map((p) => ({
+      numero: p.numero, codigo: p.codigo, cliente: p.cliente, perfil: p.perfil, cor: p.cor, parte: p.parte ?? null,
+      producao: dia.dia, m: m(p), bobinaKg: comBobina ? p.bobinaKg : 0, adiantado: false,
+    }));
+  const depois = (lista: Adiantado[] = []) => lista.map((a) => ({ ...a, adiantado: true }));
+  return {
+    corte: [...doDia((p) => p.m2, (p) => p.cortadoEm, true), ...depois(dia.adiantados?.corte)],
+    corteForro: [...doDia((p) => p.forroM ?? 0, (p) => p.forroCortadoEm, false), ...depois(dia.adiantados?.corteForro)],
+  };
+}
+
+/** Corte num dia sem produção (sábado): ele ganha a sua própria lista na tela e no relatório. */
+export const corteEmDiaSeparado = (semana: { dias: DiaProgramado[] }, dia: DiaProgramado) => !semana.dias.some((d) => d.dia === dia.corte);
 
 export interface ParadaCarga { cidade: string; entregas: number; kg: number; m2: number; pedidos: string[] }
 

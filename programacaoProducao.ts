@@ -2,6 +2,7 @@
 // (rota /api/programacao, regras em conhecimento/11-programacao-semanal.md de lá). As edições do PCP (semana gravada e
 // regras) são gravadas no banco do serviço; o Nomus não é alterado. Endereço e senha do serviço são os mesmos de
 // "Pedidos em aberto (PCP)": PEDIDOS_PCP_URL e PEDIDOS_PCP_TOKEN.
+import { corteEmDiaSeparado } from './src/programacaoProducao';
 import type { ProgramacaoDoMes } from './src/programacaoProducao';
 
 const TEMPO_LIMITE_MS = 60_000;
@@ -54,7 +55,11 @@ const proximoMes = (mes: string) => new Date(Date.UTC(Number(mes.slice(0, 4)), N
 /** Os dias com produção entre `inicio` e `fim`, cada um com a sua semana, para o relatório. */
 export async function lerPeriodoDaProgramacao(inicio: string, fim: string) {
   const mesDe = mesDaSemana(inicio);
-  const mesAte = mesDaSemana(fim);
+  mesDaSemana(fim); // valida a data final
+  // Sábado só tem corte, que é da semana da segunda seguinte (pode ser de outro mês).
+  const ultimo = new Date(`${fim}T12:00:00Z`);
+  if (ultimo.getUTCDay() === 6) ultimo.setUTCDate(ultimo.getUTCDate() + 2);
+  const mesAte = mesDaSemana(ultimo.toISOString().slice(0, 10));
   if (inicio > fim) throw Object.assign(new Error('A data inicial é depois da final.'), { status: 400 });
   const br = (data: string) => data.split('-').reverse().join('/');
   const periodo = inicio === fim ? `em ${br(inicio)}` : `de ${br(inicio)} a ${br(fim)}`;
@@ -66,9 +71,14 @@ export async function lerPeriodoDaProgramacao(inicio: string, fim: string) {
   for (let mes = mesDe < mesAtual ? mesAtual : mesDe; mes <= mesAte; mes = proximoMes(mes)) {
     if (meses.push(mes) > 3) throw Object.assign(new Error('A programação vai até 2 meses à frente.'), { status: 400 });
   }
+  const noPeriodo = (data: string) => data >= inicio && data <= fim;
   const itens = (await Promise.all(meses.map(lerProgramacaoDoMes)))
-    .flatMap((programacao) => programacao.semanas.flatMap((semana) => semana.dias.map((dia) => ({ programacao, semana, dia }))))
-    .filter(({ dia }) => dia.dia >= inicio && dia.dia <= fim && dia.pedidos.length > 0)
+    .flatMap((programacao) => programacao.semanas.flatMap((semana) => semana.dias.map((dia) => ({
+      programacao, semana, dia,
+      /** Só o corte de sábado está no período; a produção do dia, não. */
+      soCorte: !noPeriodo(dia.dia),
+    }))))
+    .filter(({ semana, dia }) => dia.pedidos.length > 0 && (noPeriodo(dia.dia) || (corteEmDiaSeparado(semana, dia) && noPeriodo(dia.corte))))
     .sort((a, b) => a.dia.dia.localeCompare(b.dia.dia));
   if (!itens.length) {
     throw Object.assign(new Error(`Não há produção programada ${periodo} (fim de semana, feriado, dia vazio ou semana encerrada sem gravar).`), { status: 404 });

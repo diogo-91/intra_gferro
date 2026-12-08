@@ -6,7 +6,9 @@ import PDFDocument from 'pdfkit';
 import {
   ETAPAS_ADIANTADAS,
   SETORES,
+  corteEmDiaSeparado,
   dataBr,
+  listaDeCorte,
   diaCurto,
   moeda,
   nomeDoDia,
@@ -139,6 +141,41 @@ interface DiaDoRelatorio {
   programacao: ProgramacaoDoMes;
   semana: SemanaProgramada;
   dia: DiaProgramado;
+  soCorte?: boolean;
+}
+
+/** A lista de corte do sábado, numa folha própria para o setor. */
+function desenharCorte(doc: PDFDoc, { programacao, dia }: DiaDoRelatorio) {
+  const x = doc.page.margins.left;
+  doc.font('Helvetica-Bold').fontSize(17).fillColor(AZUL).text(`Lista de Corte — ${nomeDoDia(dia.corte)}, ${dataBr(dia.corte)}`, x, doc.page.margins.top);
+  doc.font('Helvetica').fontSize(9).fillColor(CINZA).text(
+    `Para a produção de ${diaComNome(dia.dia)}, e o que adianta dos dias seguintes · relatório gerado em ${dataHora(new Date().toISOString())}${programacao.ultimaSync ? ` · carteira de ${dataHora(programacao.ultimaSync)}` : ''}`,
+    x,
+    doc.y + 3,
+  );
+  const lista = listaDeCorte(dia);
+  for (const [setor, nome] of [['corte', 'Corte da telha'], ['corteForro', 'Corte da chapa forro']] as const) {
+    const linhas = lista[setor];
+    if (!linhas.length) continue;
+    const u = dia.setores[setor];
+    const bobina = linhas.reduce((t, l) => t + l.bobinaKg, 0);
+    titulo(doc, `${nome} — ${num(u.m2)} de ${num(u.capacidade)} m (${num(u.ocupacao)}%)${bobina > 0 ? ` · ${num(bobina)} kg de bobina` : ''}`);
+    tabela(doc, [
+      { titulo: '#', largura: 22, direita: true },
+      { titulo: 'Pedido', largura: 64 },
+      { titulo: 'Cliente', largura: 230 },
+      { titulo: 'Perfil', largura: 90 },
+      { titulo: 'Cor', largura: 110 },
+      { titulo: 'Metros', largura: 55, direita: true },
+      { titulo: 'Bobina (kg)', largura: 60, direita: true },
+      { titulo: 'Produção', largura: 100 },
+    ], [
+      ...linhas.map((l, i): Linha => ({
+        celulas: [String(i + 1), `${l.codigo}${l.parte ? ` (${l.parte.numero}/${l.parte.de})` : ''}`, l.cliente, l.perfil || '—', l.cor || '—', num(l.m), l.bobinaKg > 0 ? num(l.bobinaKg) : '—', `${diaComNome(l.producao)}${l.adiantado ? ' (adiantado)' : ''}`],
+      })),
+      { celulas: ['', 'Total', '', '', '', num(linhas.reduce((t, l) => t + l.m, 0)), bobina > 0 ? num(bobina) : '—', ''], negrito: true, fundo: '#f6f8fc' },
+    ]);
+  }
 }
 
 /** Um dia completo; `comAvisos` põe os avisos da semana no fim (no período eles saem uma vez, no resumo). */
@@ -211,6 +248,8 @@ function desenharDia(doc: PDFDoc, { programacao, semana, dia }: DiaDoRelatorio, 
   }));
 
   for (const etapa of ETAPAS_ADIANTADAS) {
+    // O corte de sábado já tem a sua folha.
+    if (etapa.id !== 'pintura' && corteEmDiaSeparado(semana, dia)) continue;
     const lista = dia.adiantados?.[etapa.id] ?? [];
     if (!lista.length) continue;
     const bobina = lista.reduce((t, a) => t + a.bobinaKg, 0);
@@ -392,17 +431,29 @@ export function gerarPdfProgramacao(doc: PDFDoc, dados: DadosDoRelatorio) {
   const { itens, aviso } = dados;
   const x = doc.page.margins.left;
   const larguraUtil = doc.page.width - x - doc.page.margins.right;
-  const umDia = itens.length === 1;
-  if (!umDia) desenharResumo(doc, dados);
-  itens.forEach((item, i) => {
-    if (!umDia || i > 0) {
+  const deProducao = itens.filter((i) => !i.soCorte);
+  const umDia = deProducao.length <= 1;
+  if (!umDia) desenharResumo(doc, { ...dados, itens: deProducao });
+  let paginaUsada = !umDia;
+  const folha = () => {
+    if (paginaUsada) {
       doc.addPage();
       doc.y = doc.page.margins.top;
     }
-    desenharDia(doc, item, umDia);
-  });
+    paginaUsada = true;
+  };
+  for (const item of itens) {
+    if (corteEmDiaSeparado(item.semana, item.dia)) {
+      folha();
+      desenharCorte(doc, item);
+    }
+    if (!item.soCorte) {
+      folha();
+      desenharDia(doc, item, umDia);
+    }
+  }
   if (umDia && aviso) desenharAvisos(doc, [aviso]);
-  const rotulo = umDia ? dataBr(itens[0].dia.dia) : `${dataBr(dados.inicio)} a ${dataBr(dados.fim)}`;
+  const rotulo = !umDia ? `${dataBr(dados.inicio)} a ${dataBr(dados.fim)}` : dataBr(deProducao[0]?.dia.dia ?? itens[0].dia.corte);
 
   // Rodapé com a numeração (o documento precisa de bufferPages). A margem inferior sai de cena para o texto não criar página.
   const paginas = doc.bufferedPageRange();
