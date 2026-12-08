@@ -81,25 +81,24 @@ export interface LinhaDeCorte extends Adiantado {
   adiantado: boolean;
 }
 
+export type ListaDeCorte = Record<'corte' | 'corteForro', LinhaDeCorte[]>;
+
+/** Corte num sábado, dia sem produção: ele ganha o seu próprio cartão na tela e folha no relatório. */
+export const corteEmDiaSeparado = (dia: DiaProgramado) => new Date(`${dia.corte}T12:00:00Z`).getUTCDay() === 6;
+
 /**
- * O que cortar no dia do corte de `dia`: primeiro o da produção desse dia que ainda não foi cortado, depois o
- * adiantado de outros dias.
+ * A ocupação de cada setor na data de `dia`: o corte é o que se corta nessa data (para a produção seguinte); os demais,
+ * o que se produz nela.
  */
-export function listaDeCorte(dia: DiaProgramado): { corte: LinhaDeCorte[]; corteForro: LinhaDeCorte[] } {
-  const doDia = (m: (p: PedidoDoDia) => number, feitoEm: (p: PedidoDoDia) => string | null | undefined, comBobina: boolean): LinhaDeCorte[] =>
-    dia.pedidos.filter((p) => m(p) > 0 && !feitoEm(p)).map((p) => ({
-      numero: p.numero, codigo: p.codigo, cliente: p.cliente, perfil: p.perfil, cor: p.cor, parte: p.parte ?? null,
-      producao: dia.dia, m: m(p), bobinaKg: comBobina ? p.bobinaKg : 0, adiantado: false,
-    }));
-  const depois = (lista: Adiantado[] = []) => lista.map((a) => ({ ...a, adiantado: true }));
+export function setoresDoDia(dia: DiaProgramado): UsoDosSetores {
+  if (dia.corteNesteDia === undefined) return dia.setores;
+  const parado = (s: UsoDosSetores['corte']) => ({ ...s, m2: 0, ocupacao: 0 });
   return {
-    corte: [...doDia((p) => p.m2, (p) => p.cortadoEm, true), ...depois(dia.adiantados?.corte)],
-    corteForro: [...doDia((p) => p.forroM ?? 0, (p) => p.forroCortadoEm, false), ...depois(dia.adiantados?.corteForro)],
+    ...dia.setores,
+    corte: dia.corteNesteDia?.setores.corte ?? parado(dia.setores.corte),
+    corteForro: dia.corteNesteDia?.setores.corteForro ?? parado(dia.setores.corteForro),
   };
 }
-
-/** Corte num dia sem produção (sábado): ele ganha a sua própria lista na tela e no relatório. */
-export const corteEmDiaSeparado = (semana: { dias: DiaProgramado[] }, dia: DiaProgramado) => !semana.dias.some((d) => d.dia === dia.corte);
 
 export interface ParadaCarga { cidade: string; entregas: number; kg: number; m2: number; pedidos: string[] }
 
@@ -134,6 +133,10 @@ export interface DiaProgramado {
   pedidos: PedidoDoDia[];
   cargas: CargaDoDia[];
   adiantados?: Record<(typeof ETAPAS_ADIANTADAS)[number]['id'], Adiantado[]>;
+  /** O que foi cortado (no dia `corte`) para a produção deste dia, mais o adiantado junto. */
+  listaDeCorte?: ListaDeCorte;
+  /** O que se corta na data deste dia, para a produção seguinte (null = sem corte nesta data). */
+  corteNesteDia?: { para: string; setores: Pick<UsoDosSetores, 'corte' | 'corteForro'>; linhas: ListaDeCorte } | null;
 }
 
 export interface GrupoProgramacao {

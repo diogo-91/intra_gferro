@@ -78,7 +78,7 @@ export async function lerPeriodoDaProgramacao(inicio: string, fim: string) {
       /** Só o corte de sábado está no período; a produção do dia, não. */
       soCorte: !noPeriodo(dia.dia),
     }))))
-    .filter(({ semana, dia }) => dia.pedidos.length > 0 && (noPeriodo(dia.dia) || (corteEmDiaSeparado(semana, dia) && noPeriodo(dia.corte))))
+    .filter(({ dia }) => dia.pedidos.length > 0 && (noPeriodo(dia.dia) || (corteEmDiaSeparado(dia) && noPeriodo(dia.corte))))
     .sort((a, b) => a.dia.dia.localeCompare(b.dia.dia));
   if (!itens.length) {
     throw Object.assign(new Error(`Não há produção programada ${periodo} (fim de semana, feriado, dia vazio ou semana encerrada sem gravar).`), { status: 404 });

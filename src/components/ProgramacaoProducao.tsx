@@ -6,17 +6,18 @@ import {
   corteEmDiaSeparado,
   dataBr,
   diaCurto,
-  listaDeCorte,
   moeda,
   nomeDoDia,
   num,
   rotuloCurto,
   semAcento,
+  setoresDoDia,
   type CargaDoDia,
   type PedidoDoDia,
   type DestinoTransferencia,
   type DiaProgramado,
   type GrupoProgramacao,
+  type ListaDeCorte,
   type MateriaisProgramacao,
   type PedidoDisponivel,
   type ProgramacaoDoMes,
@@ -180,7 +181,9 @@ const rotaDe = (p: PedidoDoDia) => (p.rotaNumero == null ? 'Sem rota' : `Rota ${
 
 /** O que os setores com folga fazem neste dia por conta dos dias seguintes. */
 const Adiantados: React.FC<{ dia: DiaProgramado }> = ({ dia }) => {
-  const etapas = ETAPAS_ADIANTADAS.map((e) => ({ ...e, lista: dia.adiantados?.[e.id] ?? [], quando: e.id === 'pintura' ? dia.dia : dia.corte })).filter((e) => e.lista.length);
+  const etapas = ETAPAS_ADIANTADAS.filter((e) => e.id === 'pintura' || dia.corteNesteDia === undefined)
+    .map((e) => ({ ...e, lista: dia.adiantados?.[e.id] ?? [], quando: e.id === 'pintura' ? dia.dia : dia.corte }))
+    .filter((e) => e.lista.length);
   if (!etapas.length) return null;
   return (
     <Cartao>
@@ -210,65 +213,70 @@ const Adiantados: React.FC<{ dia: DiaProgramado }> = ({ dia }) => {
   );
 };
 
-/** O corte de um dia sem produção (sábado): o que cortar para a produção seguinte e o que adiantar. */
-const CorteSeparado: React.FC<{ dia: DiaProgramado }> = ({ dia }) => {
-  const lista = listaDeCorte(dia);
-  const quadros = [['corte', 'Corte da telha'], ['corteForro', 'Corte da chapa forro']] as const;
-  return (
-    <div className="space-y-3">
-      <Cartao>
-        <h3 className="text-lg font-black">Corte de {nomeDoDia(dia.corte).toLowerCase()}, {dataBr(dia.corte)}</h3>
-        <p className="mt-1 text-sm text-[#566179]">Só corte. Atende a produção de {rotuloCurto(dia.dia)} e, com folga, adianta os dias seguintes.</p>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {quadros.map(([setor, nome]) => {
-            const u = dia.setores[setor];
-            return (
-              <div key={setor}>
-                <div className="flex justify-between text-xs font-bold"><span>{nome}</span><span>{num(u.ocupacao)}%</span></div>
-                <div className="mt-1 h-2 rounded-full bg-[#eef2f9]"><div className={`h-2 rounded-full ${corDaBarra(u.ocupacao)}`} style={{ width: `${Math.min(100, u.ocupacao)}%` }} /></div>
-                <span className="text-[11px] text-[#566179]">{num(u.m2)} / {num(u.capacidade)} m</span>
-              </div>
-            );
-          })}
+const QUADROS_DE_CORTE = [['corte', 'Corte da telha'], ['corteForro', 'Corte da chapa forro']] as const;
+
+/** As tabelas do que cortar: telha e chapa forro. `para` é a produção que o corte atende; o resto é adiantado. */
+const TabelasDeCorte: React.FC<{ lista: ListaDeCorte }> = ({ lista }) => (
+  <>
+    {QUADROS_DE_CORTE.map(([setor, nome]) => lista[setor].length > 0 && (
+      <Cartao key={setor} className="overflow-hidden p-0">
+        <h4 className="px-5 pt-4 text-sm font-bold">
+          {nome} <span className="font-medium text-[#566179]">({lista[setor].length} pedidos · {num(lista[setor].reduce((t, l) => t + l.m, 0))} m{setor === 'corte' && ` · ${num(lista[setor].reduce((t, l) => t + l.bobinaKg, 0))} kg de bobina`})</span>
+        </h4>
+        <div className="mt-2 max-h-96 overflow-auto print:max-h-none">
+          <table className="w-full min-w-[720px] text-left text-xs">
+            <thead className="bg-[#f6f8fc] text-[11px] uppercase tracking-wide text-[#566179]">
+              <tr>
+                <th className="px-3 py-2">#</th><th className="px-2 py-2">Pedido</th><th className="px-2 py-2">Cliente</th><th className="px-2 py-2">Perfil</th><th className="px-2 py-2">Cor</th>
+                <th className="px-2 py-2 text-right">Metros</th>{setor === 'corte' && <th className="px-2 py-2 text-right">Bobina (kg)</th>}<th className="px-3 py-2">Produção</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#edf0f6]">
+              {lista[setor].map((l, i) => (
+                <tr key={`${l.numero}-${l.parte?.numero ?? 0}`}>
+                  <td className="px-3 py-1.5 tabular-nums text-[#8a93a8]">{i + 1}</td>
+                  <td className="whitespace-nowrap px-2 py-1.5 font-bold">{l.codigo}{l.parte && ` (${l.parte.numero}/${l.parte.de})`}</td>
+                  <td className="max-w-[220px] truncate px-2 py-1.5" title={l.cliente}>{l.cliente}</td>
+                  <td className="px-2 py-1.5">{l.perfil}</td>
+                  <td className="px-2 py-1.5">{l.cor}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{num(l.m)}</td>
+                  {setor === 'corte' && <td className="px-2 py-1.5 text-right tabular-nums">{num(l.bobinaKg)}</td>}
+                  <td className="whitespace-nowrap px-3 py-1.5">
+                    {rotuloCurto(l.producao)}
+                    {l.adiantado && <span className="ml-1 rounded bg-[#fff4d6] px-1 py-px text-[9px] font-bold text-[#8a5a00]">ADIANTADO</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </Cartao>
-      {quadros.map(([setor, nome]) => lista[setor].length > 0 && (
-        <Cartao key={setor} className="overflow-hidden p-0">
-          <h4 className="px-5 pt-4 text-sm font-bold">
-            {nome} <span className="font-medium text-[#566179]">({lista[setor].length} pedidos · {num(lista[setor].reduce((t, l) => t + l.m, 0))} m{setor === 'corte' && ` · ${num(lista[setor].reduce((t, l) => t + l.bobinaKg, 0))} kg de bobina`})</span>
-          </h4>
-          <div className="mt-2 overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-xs">
-              <thead className="bg-[#f6f8fc] text-[11px] uppercase tracking-wide text-[#566179]">
-                <tr>
-                  <th className="px-3 py-2">#</th><th className="px-2 py-2">Pedido</th><th className="px-2 py-2">Cliente</th><th className="px-2 py-2">Perfil</th><th className="px-2 py-2">Cor</th>
-                  <th className="px-2 py-2 text-right">Metros</th>{setor === 'corte' && <th className="px-2 py-2 text-right">Bobina (kg)</th>}<th className="px-3 py-2">Produção</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#edf0f6]">
-                {lista[setor].map((l, i) => (
-                  <tr key={`${l.numero}-${l.parte?.numero ?? 0}`}>
-                    <td className="px-3 py-1.5 tabular-nums text-[#8a93a8]">{i + 1}</td>
-                    <td className="whitespace-nowrap px-2 py-1.5 font-bold">{l.codigo}{l.parte && ` (${l.parte.numero}/${l.parte.de})`}</td>
-                    <td className="max-w-[220px] truncate px-2 py-1.5" title={l.cliente}>{l.cliente}</td>
-                    <td className="px-2 py-1.5">{l.perfil}</td>
-                    <td className="px-2 py-1.5">{l.cor}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">{num(l.m)}</td>
-                    {setor === 'corte' && <td className="px-2 py-1.5 text-right tabular-nums">{num(l.bobinaKg)}</td>}
-                    <td className="whitespace-nowrap px-3 py-1.5">
-                      {rotuloCurto(l.producao)}
-                      {l.adiantado && <span className="ml-1 rounded bg-[#fff4d6] px-1 py-px text-[9px] font-bold text-[#8a5a00]">ADIANTADO</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Cartao>
-      ))}
-    </div>
-  );
-};
+    ))}
+  </>
+);
+
+/** O corte de um sábado (dia sem produção): o que cortar para a produção seguinte e o que adiantar. */
+const CorteSeparado: React.FC<{ dia: DiaProgramado }> = ({ dia }) => (
+  <div className="space-y-3">
+    <Cartao>
+      <h3 className="text-lg font-black">Corte de {nomeDoDia(dia.corte).toLowerCase()}, {dataBr(dia.corte)}</h3>
+      <p className="mt-1 text-sm text-[#566179]">Só corte. Atende a produção de {rotuloCurto(dia.dia)} e, com folga, adianta os dias seguintes.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {QUADROS_DE_CORTE.map(([setor, nome]) => {
+          const u = dia.setores[setor];
+          return (
+            <div key={setor}>
+              <div className="flex justify-between text-xs font-bold"><span>{nome}</span><span>{num(u.ocupacao)}%</span></div>
+              <div className="mt-1 h-2 rounded-full bg-[#eef2f9]"><div className={`h-2 rounded-full ${corDaBarra(u.ocupacao)}`} style={{ width: `${Math.min(100, u.ocupacao)}%` }} /></div>
+              <span className="text-[11px] text-[#566179]">{num(u.m2)} / {num(u.capacidade)} m</span>
+            </div>
+          );
+        })}
+      </div>
+    </Cartao>
+    {dia.listaDeCorte && <TabelasDeCorte lista={dia.listaDeCorte} />}
+  </div>
+);
 
 const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao?: VisaoDaCarteira }> = ({ dia, margem, edicao, visao }) => {
   const [adicionando, setAdicionando] = useState(false);
@@ -304,10 +312,17 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
           <li className="rounded-full bg-[#e7f8ef] px-2.5 py-1 text-[#0f7a45]">3. Carrega: {nomeDoDia(dia.carrega).toLowerCase()}, {diaCurto(dia.carrega)}</li>
         </ol>
         <p className="mt-1.5 text-xs text-[#566179]">Regiões: {dia.regioes.join(', ') || '—'}</p>
-        <div className="mt-4"><BarrasSetores setores={dia.setores} compacto rotulos={{ corte: `${nomeDoDia(dia.corte).slice(0, 3).toLowerCase()} ${diaCurto(dia.corte)}`, corteForro: `${nomeDoDia(dia.corte).slice(0, 3).toLowerCase()} ${diaCurto(dia.corte)}` }} /></div>
+        <div className="mt-4"><BarrasSetores setores={setoresDoDia(dia)} compacto rotulos={dia.corteNesteDia === undefined ? undefined : { corte: dia.corteNesteDia ? `para ${rotuloCurto(dia.corteNesteDia.para)}` : 'sem corte', corteForro: dia.corteNesteDia ? `para ${rotuloCurto(dia.corteNesteDia.para)}` : 'sem corte' }} /></div>
         <h4 className="mt-5 text-sm font-bold">Material do dia <span className="font-medium text-[#566179]">(com {num(margem * 100)}% de segurança; a bobina precisa estar no corte, {nomeDoDia(dia.corte).toLowerCase()} {diaCurto(dia.corte)})</span></h4>
         <div className="mt-2"><Materiais m={dia.materiaisComMargem} /></div>
       </Cartao>
+
+      {dia.corteNesteDia && (
+        <>
+          <h4 className="px-1 pt-1 text-base font-black">Cortar nesta data ({rotuloCurto(dia.dia)}) <span className="text-sm font-semibold text-[#566179]">para a produção de {rotuloCurto(dia.corteNesteDia.para)}</span></h4>
+          <TabelasDeCorte lista={dia.corteNesteDia.linhas} />
+        </>
+      )}
 
       <Adiantados dia={dia} />
 
@@ -768,7 +783,7 @@ export const ProgramacaoProducao: React.FC = () => {
                 <h2 className="text-base font-bold">Capacidade da semana por setor</h2>
                 <p className="mb-3 text-xs text-[#566179]">
                   Metros programados frente à capacidade × {semana.dias.length} dias úteis (sem feriados). O setor perto de 100% é o gargalo.
-                  {semana.dias.length > 0 && ` O corte é adiantado em 1 dia: corta de ${rotuloCurto(semana.dias[0].corte)} a ${rotuloCurto(semana.dias[semana.dias.length - 1].corte)}. Com folga, corte e pintura adiantam os dias seguintes.`}
+                  {semana.dias.length > 0 && ` O corte é adiantado em 1 dia útil: a produção desta semana é cortada de ${rotuloCurto(semana.dias[0].corte)} a ${rotuloCurto(semana.dias[semana.dias.length - 1].corte)}. Com folga, corte e pintura adiantam os dias seguintes.`}
                 </p>
                 <BarrasSetores setores={semana.setores} />
               </Cartao>
@@ -794,7 +809,7 @@ export const ProgramacaoProducao: React.FC = () => {
                 <div className="mt-3 flex gap-2 overflow-x-auto">
                   {semana.dias.map((d, i) => (
                     <React.Fragment key={d.dia}>
-                    {corteEmDiaSeparado(semana, d) && (
+                    {corteEmDiaSeparado(d) && (
                       <button
                         type="button"
                         onClick={() => { setDiaSel(-i - 1); setPeriodoEscolhido(null); }}
@@ -802,7 +817,7 @@ export const ProgramacaoProducao: React.FC = () => {
                       >
                         <b className="block">{nomeDoDia(d.corte)} {diaCurto(d.corte)}</b>
                         <span className="block text-[11px] font-semibold text-[#8a5a00]">só corte</span>
-                        <span className="block text-xs text-[#566179]">{listaDeCorte(d).corte.length} pedidos · {num(d.setores.corte.m2)} m</span>
+                        <span className="block text-xs text-[#566179]">{d.listaDeCorte?.corte.length ?? 0} pedidos · {num(d.setores.corte.m2)} m</span>
                         <span className="block text-xs text-[#566179]">forro {num(d.setores.corteForro.m2)} m</span>
                         <span className="block truncate text-[11px] text-[#8a93a8]">para {rotuloCurto(d.dia)}</span>
                       </button>
@@ -813,8 +828,11 @@ export const ProgramacaoProducao: React.FC = () => {
                       className={`w-[180px] shrink-0 rounded-xl border px-3 py-2 text-left text-sm ${i === diaSel ? 'border-[#0b5fd6] bg-[#eaf3ff]' : 'border-[#e3e7ef] bg-white hover:border-[#0b5fd6]'}`}
                     >
                       <b className="block">{nomeDoDia(d.dia)} {diaCurto(d.dia)}</b>
-                      <span className="block text-[11px] font-semibold text-[#8a5a00]">corte {nomeDoDia(d.corte).slice(0, 3).toLowerCase()} {diaCurto(d.corte)}</span>
-                      <span className="block text-xs text-[#566179]">{d.pedidos.length} pedidos · {num(d.m2)} m²</span>
+                      <span className="block text-[11px] font-semibold text-[#8a5a00]">
+                        {d.corteNesteDia === undefined ? `corte ${rotuloCurto(d.corte)}` : d.corteNesteDia ? `corta ${d.corteNesteDia.linhas.corte.length} ped · ${num(d.corteNesteDia.setores.corte.m2)} m` : 'sem corte neste dia'}
+                      </span>
+                      <span className="block text-xs text-[#566179]">produz {d.pedidos.length} ped · {num(d.m2)} m²</span>
+                      <span className="block text-xs text-[#566179]">cola {num(d.setores.colagem.m2)} m · pinta {num(d.setores.pintura.m2)} m</span>
                       <span className="block text-xs font-bold text-[#0f7a45]">a receber {moeda(d.aReceber)}</span>
                       <span className="block truncate text-[11px] text-[#8a93a8]">{d.regioes.join(', ')}</span>
                     </button>
@@ -832,7 +850,7 @@ export const ProgramacaoProducao: React.FC = () => {
               <div className="hidden space-y-6 print:block">
                 {semana.dias.map((d) => (
                   <React.Fragment key={d.dia}>
-                    {corteEmDiaSeparado(semana, d) && <CorteSeparado dia={d} />}
+                    {corteEmDiaSeparado(d) && <CorteSeparado dia={d} />}
                     <Dia dia={d} margem={p?.margemDeMaterial ?? 0.1} />
                   </React.Fragment>
                 ))}

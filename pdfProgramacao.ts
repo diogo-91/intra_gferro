@@ -8,12 +8,13 @@ import {
   SETORES,
   corteEmDiaSeparado,
   dataBr,
-  listaDeCorte,
   diaCurto,
   moeda,
   nomeDoDia,
   num,
+  setoresDoDia,
   type DiaProgramado,
+  type ListaDeCorte,
   type MateriaisProgramacao,
   type PedidoDoDia,
   type ProgramacaoDoMes,
@@ -144,20 +145,12 @@ interface DiaDoRelatorio {
   soCorte?: boolean;
 }
 
-/** A lista de corte do sábado, numa folha própria para o setor. */
-function desenharCorte(doc: PDFDoc, { programacao, dia }: DiaDoRelatorio) {
-  const x = doc.page.margins.left;
-  doc.font('Helvetica-Bold').fontSize(17).fillColor(AZUL).text(`Lista de Corte — ${nomeDoDia(dia.corte)}, ${dataBr(dia.corte)}`, x, doc.page.margins.top);
-  doc.font('Helvetica').fontSize(9).fillColor(CINZA).text(
-    `Para a produção de ${diaComNome(dia.dia)}, e o que adianta dos dias seguintes · relatório gerado em ${dataHora(new Date().toISOString())}${programacao.ultimaSync ? ` · carteira de ${dataHora(programacao.ultimaSync)}` : ''}`,
-    x,
-    doc.y + 3,
-  );
-  const lista = listaDeCorte(dia);
+/** As tabelas do que cortar (telha e chapa forro), com a ocupação de cada um. */
+function desenharListasDeCorte(doc: PDFDoc, lista: ListaDeCorte, setores: Pick<DiaProgramado['setores'], 'corte' | 'corteForro'>) {
   for (const [setor, nome] of [['corte', 'Corte da telha'], ['corteForro', 'Corte da chapa forro']] as const) {
     const linhas = lista[setor];
     if (!linhas.length) continue;
-    const u = dia.setores[setor];
+    const u = setores[setor];
     const bobina = linhas.reduce((t, l) => t + l.bobinaKg, 0);
     titulo(doc, `${nome} — ${num(u.m2)} de ${num(u.capacidade)} m (${num(u.ocupacao)}%)${bobina > 0 ? ` · ${num(bobina)} kg de bobina` : ''}`);
     tabela(doc, [
@@ -176,6 +169,18 @@ function desenharCorte(doc: PDFDoc, { programacao, dia }: DiaDoRelatorio) {
       { celulas: ['', 'Total', '', '', '', num(linhas.reduce((t, l) => t + l.m, 0)), bobina > 0 ? num(bobina) : '—', ''], negrito: true, fundo: '#f6f8fc' },
     ]);
   }
+}
+
+/** A lista de corte do sábado, numa folha própria para o setor. */
+function desenharCorte(doc: PDFDoc, { programacao, dia }: DiaDoRelatorio) {
+  const x = doc.page.margins.left;
+  doc.font('Helvetica-Bold').fontSize(17).fillColor(AZUL).text(`Lista de Corte — ${nomeDoDia(dia.corte)}, ${dataBr(dia.corte)}`, x, doc.page.margins.top);
+  doc.font('Helvetica').fontSize(9).fillColor(CINZA).text(
+    `Para a produção de ${diaComNome(dia.dia)}, e o que adianta dos dias seguintes · relatório gerado em ${dataHora(new Date().toISOString())}${programacao.ultimaSync ? ` · carteira de ${dataHora(programacao.ultimaSync)}` : ''}`,
+    x,
+    doc.y + 3,
+  );
+  if (dia.listaDeCorte) desenharListasDeCorte(doc, dia.listaDeCorte, dia.setores);
 }
 
 /** Um dia completo; `comAvisos` põe os avisos da semana no fim (no período eles saem uma vez, no resumo). */
@@ -242,14 +247,20 @@ function desenharDia(doc: PDFDoc, { programacao, semana, dia }: DiaDoRelatorio, 
     { titulo: 'Capacidade (m)', largura: 100, direita: true },
     { titulo: 'Ocupação', largura: 80, direita: true },
   ], SETORES.map(({ id, nome }): Linha => {
-    const u = dia.setores[id];
-    const quando = id === 'corte' || id === 'corteForro' ? dia.corte : id === 'logistica' ? dia.carrega : dia.dia;
+    const u = setoresDoDia(dia)[id];
+    const doCorte = id === 'corte' || id === 'corteForro';
+    const quando = doCorte && dia.corteNesteDia === undefined ? dia.corte : id === 'logistica' ? dia.carrega : dia.dia;
     return { celulas: [nome, diaComNome(quando), num(u.m2), num(u.capacidade), `${num(u.ocupacao)}%`], cor: u.ocupacao > 100 ? '#b91c1c' : undefined };
   }));
 
+  if (dia.corteNesteDia) {
+    titulo(doc, `Cortar nesta data, para a produção de ${diaComNome(dia.corteNesteDia.para)}`);
+    desenharListasDeCorte(doc, dia.corteNesteDia.linhas, dia.corteNesteDia.setores);
+  }
+
   for (const etapa of ETAPAS_ADIANTADAS) {
-    // O corte de sábado já tem a sua folha.
-    if (etapa.id !== 'pintura' && corteEmDiaSeparado(semana, dia)) continue;
+    // O corte adiantado sai na lista de corte do dia em que é feito.
+    if (etapa.id !== 'pintura' && dia.corteNesteDia !== undefined) continue;
     const lista = dia.adiantados?.[etapa.id] ?? [];
     if (!lista.length) continue;
     const bobina = lista.reduce((t, a) => t + a.bobinaKg, 0);
@@ -379,7 +390,7 @@ function desenharResumo(doc: PDFDoc, { itens, inicio, fim, aviso }: DadosDoRelat
     ...SETORES.map((s): Coluna => ({ titulo: s.nome, largura: 56, direita: true })),
   ], [
     ...dias.map((d): Linha => ({
-      celulas: [diaComNome(d.dia), diaComNome(d.carrega), String(d.pedidos.length), num(d.m2), num(d.bobinaKg), moeda(d.aReceber), ...SETORES.map((s) => `${num(d.setores[s.id].ocupacao)}%`)],
+      celulas: [diaComNome(d.dia), diaComNome(d.carrega), String(d.pedidos.length), num(d.m2), num(d.bobinaKg), moeda(d.aReceber), ...SETORES.map((s) => `${num(setoresDoDia(d)[s.id].ocupacao)}%`)],
     })),
     { celulas: ['Total', '', String(pedidos), num(soma((d) => d.m2)), num(soma((d) => d.bobinaKg)), moeda(soma((d) => d.aReceber))], negrito: true, fundo: '#f6f8fc' },
   ]);
@@ -443,7 +454,7 @@ export function gerarPdfProgramacao(doc: PDFDoc, dados: DadosDoRelatorio) {
     paginaUsada = true;
   };
   for (const item of itens) {
-    if (corteEmDiaSeparado(item.semana, item.dia)) {
+    if (corteEmDiaSeparado(item.dia)) {
       folha();
       desenharCorte(doc, item);
     }
