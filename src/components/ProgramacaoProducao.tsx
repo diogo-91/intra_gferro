@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, Box, CalendarDays, ChartNoAxesCombined, ChevronDown, Factory, FileDown, ListChecks, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
 import {
   ETAPAS_ADIANTADAS,
@@ -26,6 +26,7 @@ import {
   type UsoDosSetores,
 } from '../programacaoProducao';
 import { ProgramacaoCalendario, type PosicaoCalendario } from './ProgramacaoCalendario';
+import { ProgramacaoBusca, type AlvoDaBusca } from './ProgramacaoBusca';
 import { ProgramacaoCargas, type VisaoDaCarteira } from './ProgramacaoCargas';
 import { ProgramacaoIncluirPedido } from './ProgramacaoIncluirPedido';
 import { ProgramacaoRegras } from './ProgramacaoRegras';
@@ -315,9 +316,17 @@ const CorteSeparado: React.FC<{ dia: DiaProgramado }> = ({ dia }) => (
   </div>
 );
 
-const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao?: VisaoDaCarteira }> = ({ dia, margem, edicao, visao }) => {
+const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao?: VisaoDaCarteira; destaque?: Destaque }> = ({ dia, margem, edicao, visao, destaque }) => {
   const [adicionando, setAdicionando] = useState(false);
   const [filtro, setFiltro] = useState(SEM_FILTRO);
+  const linhaDestacada = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (!destaque) return;
+    setFiltro(SEM_FILTRO);
+    // espera a lista sem filtro aparecer
+    const espera = setTimeout(() => linhaDestacada.current?.scrollIntoView({ block: 'center' }), 50);
+    return () => clearTimeout(espera);
+  }, [destaque?.vez]);
   const filtrando = Object.values(filtro).some(Boolean);
   const termo = semAcento(filtro.busca.trim());
   // O número de ordem e as setas usam a posição na lista inteira do dia, não na filtrada.
@@ -407,7 +416,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
             <tbody className="divide-y divide-[#efeeeb]">
               {filtrando && linhas.length === 0 && <tr><td colSpan={12} className="px-3 py-3 text-[#66635d]">Nenhum pedido do dia com esse filtro.</td></tr>}
               {linhas.map(({ p, i }) => (
-                <tr key={p.codigo} className={p.novo ? 'bg-[#fdf6d3]' : ''}>
+                <tr key={p.codigo} ref={destaque?.numero === p.numero ? linhaDestacada : undefined} className={destaque?.numero === p.numero ? 'bg-yellow-200' : p.novo ? 'bg-[#fdf6d3]' : ''}>
                   <td className="px-2 py-1 tabular-nums text-[#9a978f]">
                     <div className="flex items-center gap-1">
                       <span className="w-4">{i + 1}</span>
@@ -443,7 +452,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
                       : p.aReceberNoDia > 0 ? moeda(p.aReceberNoDia) : <span className="text-[#9a978f]">—</span>}
                   </td>
                   {edicao && (
-                    <td className={`sticky right-0 whitespace-nowrap px-2 py-1 shadow-[-6px_0_6px_-6px_rgba(11,31,74,0.18)] print:hidden ${p.novo ? 'bg-[#fdf6d3]' : 'bg-white'}`}>
+                    <td className={`sticky right-0 whitespace-nowrap px-2 py-1 shadow-[-6px_0_6px_-6px_rgba(11,31,74,0.18)] print:hidden ${destaque?.numero === p.numero ? 'bg-yellow-200' : p.novo ? 'bg-[#fdf6d3]' : 'bg-white'}`}>
                       <div className="flex items-center gap-1">
                         <select
                           value=""
@@ -482,6 +491,9 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
   );
 };
 
+/** Pedido achado pela busca; `vez` muda a cada escolha, para a tela rolar até ele de novo. */
+type Destaque = AlvoDaBusca & { vez: number };
+
 // ---- Tela ----
 
 export const ProgramacaoProducao: React.FC = () => {
@@ -499,6 +511,9 @@ export const ProgramacaoProducao: React.FC = () => {
   const [aba, setAba] = useState<'material' | 'programacao' | 'calendario'>('material');
   /** O que está aberto no calendário (semana, quinzena ou mês); continua igual ao trocar de aba ou de mês. */
   const [calendario, setCalendario] = useState<PosicaoCalendario>({ visao: 'semana', foco: '' });
+  /** Escolha da busca esperando o mês dela carregar, e o pedido que fica marcado no dia. */
+  const [alvo, setAlvo] = useState<AlvoDaBusca | null>(null);
+  const [destaque, setDestaque] = useState<Destaque | null>(null);
   /** Período escolhido para o relatório; null = acompanha o dia aberto na tela. */
   const [periodoEscolhido, setPeriodoEscolhido] = useState<{ de: string; ate: string } | null>(null);
   const [gerando, setGerando] = useState(false);
@@ -528,6 +543,24 @@ export const ProgramacaoProducao: React.FC = () => {
   }, []);
 
   useEffect(() => { void carregar(mes); }, [mes, carregar]);
+
+  useEffect(() => {
+    if (!alvo || dados?.mes !== alvo.mes) return;
+    const s = dados.semanas.findIndex((x) => x.inicio === alvo.inicio);
+    if (s >= 0) {
+      setSemanaSel(s);
+      setDiaSel(Math.max(0, dados.semanas[s].dias.findIndex((d) => d.dia === alvo.dia)));
+      setPeriodoEscolhido(null);
+      setDestaque((a) => ({ ...alvo, vez: (a?.vez ?? 0) + 1 }));
+    }
+    setAlvo(null);
+  }, [alvo, dados]);
+
+  const irAoPedido = (escolhido: AlvoDaBusca) => {
+    setAlvo(escolhido);
+    setRecado(null);
+    setMes(escolhido.mes);
+  };
 
   const semana = dados?.semanas[semanaSel] ?? null;
   const dia = semana?.dias[diaSel] ?? null;
@@ -763,6 +796,7 @@ export const ProgramacaoProducao: React.FC = () => {
           aoAbrirDia={(semanaDoDia, diaAberto) => {
             setSemanaSel(semanaDoDia);
             setDiaSel(diaAberto);
+            setDestaque(null);
             setPeriodoEscolhido(null);
             setAba('programacao');
             // a tabela do dia fica lá embaixo: leva a tela até ela
@@ -773,6 +807,7 @@ export const ProgramacaoProducao: React.FC = () => {
 
       {dados && aba === 'programacao' && (
         <>
+          <ProgramacaoBusca dados={dados} meses={meses} aoEscolher={irAoPedido} />
           <Painel colunas="lg:grid-cols-4">
             <Indicador rotulo="Pedidos programados no mês" valor={num(totalMes.pedidos)} detalhe={`${dados.semanas.length} semanas · ${num(totalMes.m2)} m² de telha`} />
             <Indicador rotulo="Bobina programada" valor={`${num(totalMes.bobinaKg / 1000, 1)} t`} detalhe={`carteira: ${num(dados.carteira.bobinaKg / 1000, 1)} t em ${dados.carteira.pedidos} pedidos`} />
@@ -797,7 +832,7 @@ export const ProgramacaoProducao: React.FC = () => {
                   key={s.nome}
                   type="button"
                   aria-pressed={i === semanaSel}
-                  onClick={() => { setSemanaSel(i); setDiaSel(0); setRecado(null); setPeriodoEscolhido(null); }}
+                  onClick={() => { setSemanaSel(i); setDiaSel(0); setRecado(null); setPeriodoEscolhido(null); setDestaque(null); }}
                   className={`min-w-[190px] flex-1 shrink-0 rounded-lg px-4 py-2 text-left text-sm transition-colors ${i === semanaSel ? 'bg-[#141414] text-white' : 'hover:bg-white/70'}`}
                 >
                   <span className="flex items-center gap-2">
@@ -926,7 +961,7 @@ export const ProgramacaoProducao: React.FC = () => {
                     )}
                     <button
                       type="button"
-                      onClick={() => { setDiaSel(i); setPeriodoEscolhido(null); }}
+                      onClick={() => { setDiaSel(i); setPeriodoEscolhido(null); setDestaque(null); }}
                       className={`min-w-[170px] flex-1 rounded-xl border px-3 py-2 text-left text-sm ${i === diaSel ? 'border-yellow-400 bg-[#fffbea] ring-1 ring-yellow-400' : 'border-[#e6e5e1] bg-white hover:border-[#c9c7c0]'}`}
                     >
                       <b className="block">{nomeDoDia(d.dia)} {diaCurto(d.dia)}</b>
@@ -945,7 +980,7 @@ export const ProgramacaoProducao: React.FC = () => {
               {diaDoCorteSeparado && <div className="print:hidden"><CorteSeparado dia={diaDoCorteSeparado} /></div>}
               {dia && (
                 <div className="print:hidden">
-                  <Dia key={dia.dia} dia={dia} margem={p?.margemDeMaterial ?? 0.1} edicao={edicao} visao={{ disponiveis: dados.disponiveis, semanas: dados.semanas, semanaInicio: semana.inicio }} />
+                  <Dia key={dia.dia} dia={dia} margem={p?.margemDeMaterial ?? 0.1} destaque={destaque?.dia === dia.dia ? destaque : undefined} edicao={edicao} visao={{ disponiveis: dados.disponiveis, semanas: dados.semanas, semanaInicio: semana.inicio }} />
                 </div>
               )}
               {/* Na impressão saem o corte de sábado e todos os dias da semana. */}
