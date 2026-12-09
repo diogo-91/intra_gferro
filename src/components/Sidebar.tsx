@@ -28,6 +28,7 @@ import {
   ListChecks,
   Boxes,
   Warehouse,
+  Network,
   HandCoins,
   Map as MapIcon,
   CalendarRange
@@ -103,6 +104,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'producao', label: 'Produção', icon: Factory },
         { id: 'dashboard-programacao', label: 'Programação PCP', icon: CalendarRange },
         { id: 'dashboard-estoque', label: 'Estoque', icon: Warehouse },
+        { id: 'dashboard-organograma', label: 'Organograma', icon: Network },
         { id: 'gestao', label: 'Gestão', icon: Target },
       ],
     },

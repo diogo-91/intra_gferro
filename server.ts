@@ -51,6 +51,7 @@ import * as chamados from './chamados';
 import { criarRotasQualidade } from './qualidadeRotas';
 import { enviarMensagemChat, listarMensagensChat, PASTA_ANEXOS_CHAT, type MensagemChatInterno } from './chatInterno';
 import { atualizarPedidoGestao, listarPedidosGestao } from './pedidosGestao';
+import { gravarOrganograma, lerOrganograma, restaurarOrganograma } from './organograma';
 
 type SessaoAutenticada = NonNullable<Awaited<ReturnType<typeof obterSessao>>>;
 
@@ -979,6 +980,34 @@ Contexto da GFERRO:
       res.json(await lerAtualizacaoDoNomus());
     } catch (error: any) {
       res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível ler o andamento da atualização.' });
+    }
+  });
+
+  // Organograma da fábrica: quem está em cada departamento (o que o gestor arrasta fica gravado).
+  app.get('/api/dashboard/organograma', async (_req, res) => {
+    try {
+      res.json(await lerOrganograma());
+    } catch (error: any) {
+      console.error('Erro ao ler o organograma:', error?.message ?? error);
+      res.status(500).json({ error: 'Não foi possível carregar o organograma.' });
+    }
+  });
+  app.put('/api/dashboard/organograma', async (req, res) => {
+    try {
+      const sessao = await obterSessao(req);
+      if (!sessao) return res.status(401).json({ error: 'Não autenticado.' });
+      res.json(await gravarOrganograma(req.body?.movimentos, (sessao.nome || sessao.email).trim()));
+    } catch (error: any) {
+      res.status(error.status || 500).json({ error: error.status ? error.message : 'Não foi possível salvar o organograma.' });
+    }
+  });
+  app.delete('/api/dashboard/organograma', async (req, res) => {
+    try {
+      const sessao = await obterSessao(req);
+      if (!sessao) return res.status(401).json({ error: 'Não autenticado.' });
+      res.json(await restaurarOrganograma((sessao.nome || sessao.email).trim()));
+    } catch (error: any) {
+      res.status(500).json({ error: 'Não foi possível restaurar o organograma.' });
     }
   });
 
