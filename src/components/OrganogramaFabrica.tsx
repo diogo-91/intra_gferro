@@ -1,135 +1,169 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, RotateCcw, RotateCw, Undo2, Users, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
-import { CenaDoDepartamento, PostePlaca } from './organogramaCenas';
+import {
+  Box,
+  ChevronRight,
+  Cog,
+  FileDown,
+  Forklift,
+  GitBranch,
+  HardHat,
+  Info,
+  LayoutGrid,
+  Layers,
+  Loader2,
+  Maximize,
+  Minimize,
+  PaintBucket,
+  Scissors,
+  Search,
+  Truck,
+  Undo2,
+  Users,
+  Warehouse,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import {
   DEPARTAMENTOS,
+  DEPARTAMENTO_TOPO,
   iniciais,
   type Departamento,
   type DepartamentoId,
   type OrganogramaDados,
   type PessoaOrganograma,
 } from '../organograma';
+import { FantasmaArraste, corDoTexto, departamentoPorId, useArrastar } from './OrganogramaArraste';
+import { Planta3D } from './OrganogramaPlanta3D';
 
-// Dashboard > Organograma: a planta da fábrica em 3D, com um departamento em cada área.
-// Arraste um funcionário para outra área e a mudança fica gravada para todo mundo.
-// Arraste o fundo para girar a planta; a roda do mouse (ou os botões) dá zoom.
+// Dashboard > Organograma: a estrutura da fábrica em árvore, por departamento, por equipe e em 3D.
+// Em qualquer visão dá para arrastar um funcionário para outro departamento; a mudança fica gravada para todos.
 
-const LARGURA = 1100;
-const ALTURA = 720;
-const ESPESSURA_CHAO = 10;
-const ESPESSURA_AREA = 14;
-const ALTURA_POSTE = 78; // a placa do departamento fica no alto de um poste, acima das máquinas
-const FIGURA_L = 72; // pegada de cada funcionário no chão
-const FIGURA_A = 70;
+type Aba = 'geral' | 'departamentos' | 'equipe' | 'planta';
 
-interface Area { x: number; y: number; w: number; h: number }
+const ABAS: ReadonlyArray<{ id: Aba; nome: string; icone: React.ElementType }> = [
+  { id: 'geral', nome: 'Visão Geral', icone: GitBranch },
+  { id: 'departamentos', nome: 'Por Departamentos', icone: LayoutGrid },
+  { id: 'equipe', nome: 'Por Equipe', icone: Users },
+  { id: 'planta', nome: 'Planta 3D', icone: Box },
+];
 
-/** Onde cada departamento fica na planta (coordenadas do chão, em px). */
-const AREAS: Record<DepartamentoId, Area> = {
-  almoxarifado: { x: 30, y: 30, w: 250, h: 200 },
-  'maquina-eps': { x: 300, y: 30, w: 200, h: 200 },
-  'colagem-eps': { x: 520, y: 30, w: 550, h: 200 },
-  'corte-forro': { x: 30, y: 260, w: 250, h: 200 },
-  encarregado: { x: 300, y: 260, w: 200, h: 200 },
-  pintura: { x: 520, y: 260, w: 550, h: 200 },
-  empilhadeira: { x: 30, y: 490, w: 250, h: 200 },
-  logistica: { x: 300, y: 490, w: 770, h: 200 },
+const ICONES: Record<DepartamentoId, React.ElementType> = {
+  encarregado: HardHat,
+  'corte-forro': Scissors,
+  pintura: PaintBucket,
+  'colagem-eps': Layers,
+  'maquina-eps': Cog,
+  almoxarifado: Warehouse,
+  empilhadeira: Forklift,
+  logistica: Truck,
 };
 
-const PELES = ['#f6d3b3', '#e8b98f', '#d19a6c', '#b57a4f', '#8d5a3a', '#f0c8a0'];
-
-const hash = (texto: string) => [...texto].reduce((soma, letra) => (soma * 31 + letra.charCodeAt(0)) >>> 0, 7);
-
-/** Texto branco ou escuro, o que ler melhor em cima da cor do departamento. */
-function corDoTexto(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  const luminancia = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminancia > 0.32 ? '#141414' : '#ffffff';
-}
-
+const LARGURA_ARVORE = 1320;
 const limitar = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+const pessoasTexto = (n: number) => `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`;
 
-// ---- Peças 3D ----
+const CSS = `
+.og-ramo { position: relative; padding: 34px 9px 0; }
+.og-ramo::before { content: ''; position: absolute; top: 0; left: 50%; height: 34px; border-left: 2px solid #cbd5e1; margin-left: -1px; }
+.og-ramo::after { content: ''; position: absolute; top: 0; left: 0; right: 0; border-top: 2px solid #cbd5e1; }
+.og-ramo:first-child::after { left: 50%; }
+.og-ramo:last-child::after { right: 50%; }
+.og-ramo:only-child::after { display: none; }
+.og-avatar { position: relative; display: grid; place-items: center; flex: none; border-radius: 9999px; font-weight: 800; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0,0,0,.25); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; transition: transform 150ms cubic-bezier(.23,1,.32,1); animation: og-entra 240ms cubic-bezier(.23,1,.32,1); }
+.og-avatar:hover { transform: translateY(-3px) scale(1.08); z-index: 5; }
+.og-avatar:active { transform: scale(.96); cursor: grabbing; }
+.og-sombra { opacity: .3; }
+.og-cartao { transition: box-shadow 160ms ease-out, transform 160ms ease-out, background-color 160ms ease-out; }
+@keyframes og-entra { from { opacity: 0; transform: translateY(-8px) scale(.9); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .og-avatar, .og-cartao { animation: none; transition: none; } }
+`;
 
-const Caixa: React.FC<{ w: number; h: number; d: number; lado: string; topo: React.ReactNode; topoStyle?: React.CSSProperties; topoProps?: Record<string, string> }> = ({ w, h, d, lado, topo, topoStyle, topoProps }) => {
-  const face: React.CSSProperties = { position: 'absolute', background: lado, backfaceVisibility: 'visible' };
-  return (
-    <>
-      <div style={{ ...face, left: 0, top: h - d / 2, width: w, height: d, transform: `translateZ(${d / 2}px) rotateX(-90deg)` }} />
-      <div style={{ ...face, left: 0, top: -d / 2, width: w, height: d, transform: `translateZ(${d / 2}px) rotateX(-90deg)` }} />
-      <div style={{ ...face, left: -d / 2, top: 0, width: d, height: h, transform: `translateZ(${d / 2}px) rotateY(90deg)` }} />
-      <div style={{ ...face, left: w - d / 2, top: 0, width: d, height: h, transform: `translateZ(${d / 2}px) rotateY(90deg)` }} />
-      <div {...topoProps} style={{ position: 'absolute', inset: 0, transform: `translateZ(${d}px)`, transformStyle: 'preserve-3d', ...topoStyle }}>{topo}</div>
-    </>
-  );
-};
+interface AvatarProps { pessoa: PessoaOrganograma; cor: string; tamanho: number; sobreposto?: boolean; arrastando: boolean; onPointerDown: (e: React.PointerEvent) => void }
 
-/** Fica de pé na planta e sempre de frente para quem olha, não importa o giro. */
-const DePe: React.FC<{ x: number; y: number; z?: number; children: React.ReactNode }> = ({ x, y, z = 0, children }) => (
-  <div className="org-depe" style={{ left: x, top: y, transform: `translateZ(${z}px) rotateZ(calc(var(--rz) * -1)) rotateX(calc(var(--rx) * -1))` }}>{children}</div>
+const Avatar: React.FC<AvatarProps> = ({ pessoa, cor, tamanho, sobreposto, arrastando, onPointerDown }) => (
+  <span
+    role="button"
+    tabIndex={0}
+    aria-label={`${pessoa.nome}, arraste para outro departamento`}
+    title={`${pessoa.nome} · arraste para outro departamento`}
+    onPointerDown={onPointerDown}
+    className={`og-avatar ${arrastando ? 'og-sombra' : ''}`}
+    style={{ width: tamanho, height: tamanho, fontSize: tamanho * 0.36, marginLeft: sobreposto ? -tamanho * 0.34 : 0, background: `linear-gradient(145deg, color-mix(in srgb, ${cor} 70%, #fff), ${cor})`, color: corDoTexto(cor) }}
+  >
+    {iniciais(pessoa.nome)}
+  </span>
 );
 
-const Funcionario: React.FC<{ pessoa: PessoaOrganograma; cor: string; arrastando: boolean; onPointerDown: (e: React.PointerEvent) => void }> = ({ pessoa, cor, arrastando, onPointerDown }) => {
-  const pele = PELES[hash(pessoa.nome) % PELES.length];
+interface Contexto {
+  pessoasDe: (id: DepartamentoId) => PessoaOrganograma[];
+  iniciar: (p: PessoaOrganograma) => (e: React.PointerEvent) => void;
+  arrastandoId: string | null;
+  sobre: DepartamentoId | null;
+  destaque: DepartamentoId | null;
+}
+
+const CartaoDepartamento: React.FC<{ depto: Departamento; ctx: Contexto }> = ({ depto, ctx }) => {
+  const Icone = ICONES[depto.id];
+  const membros = ctx.pessoasDe(depto.id);
+  const aceso = ctx.destaque === depto.id || ctx.sobre === depto.id;
   return (
-    <div className="org-pessoa" data-figura="1" style={{ width: FIGURA_L, height: FIGURA_A, ['--c' as string]: cor, ['--t' as string]: corDoTexto(cor) }}>
-      <DePe x={FIGURA_L / 2} y={FIGURA_A - 14}>
-        <div className={`org-boneco ${arrastando ? 'org-boneco-off' : ''}`} onPointerDown={onPointerDown} role="button" tabIndex={0} aria-label={`${pessoa.nome}, arraste para outro departamento`} title="Arraste para outro departamento">
-          <span className="org-nome">{pessoa.nome}</span>
-          <span className="org-cabeca" style={{ ['--pele' as string]: pele }}><i className="org-capacete" /></span>
-          <span className="org-tronco">{iniciais(pessoa.nome)}</span>
-          <span className="org-pernas"><i /><i /></span>
+    <div
+      data-area={depto.id}
+      className="og-cartao w-[172px] rounded-2xl border-[1.5px] p-3"
+      style={{ borderColor: depto.cor, background: `color-mix(in srgb, ${depto.cor} ${aceso ? 20 : 8}%, #fff)`, boxShadow: aceso ? `0 0 0 4px color-mix(in srgb, ${depto.cor} 35%, transparent), 0 8px 24px -8px ${depto.cor}` : '0 4px 14px -6px rgba(15,23,42,.25)', transform: aceso ? 'translateY(-3px)' : undefined }}
+    >
+      <div className="flex items-center gap-2">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full" style={{ background: depto.cor, color: corDoTexto(depto.cor) }}><Icone className="h-[18px] w-[18px]" /></span>
+        <div className="min-w-0">
+          <h3 className="text-[13px] font-extrabold leading-tight text-zinc-900">{depto.nome}</h3>
+          <p className="text-[11px] text-zinc-500">{pessoasTexto(membros.length)}</p>
         </div>
-      </DePe>
-      <span className="org-sombra" />
+      </div>
+      <div className="mt-2.5 flex min-h-[28px] flex-wrap items-center pl-[9px]">
+        {membros.length === 0 && <span className="-ml-[9px] text-[11px] text-zinc-400">Solte alguém aqui</span>}
+        {membros.map((p) => <Avatar key={p.id} pessoa={p} cor={depto.cor} tamanho={28} sobreposto arrastando={ctx.arrastandoId === p.id} onPointerDown={ctx.iniciar(p)} />)}
+      </div>
     </div>
   );
 };
 
-const CSS = `
-.org-palco { perspective: 2400px; perspective-origin: 50% 35%; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
-.org-palco.org-gira { cursor: grabbing; }
-.org-planta { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; will-change: transform; }
-.org-depe { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
-.org-depe > * { position: absolute; left: 0; bottom: 0; transform: translateX(-50%); }
-.org-pessoa { position: relative; transform-style: preserve-3d; flex: none; }
-.org-sombra { position: absolute; left: 50%; bottom: 6px; width: 38px; height: 16px; margin-left: -19px; border-radius: 50%; background: rgba(0,0,0,.28); filter: blur(2px); }
-.org-boneco { display: flex; flex-direction: column; align-items: center; width: 72px; cursor: grab; touch-action: none; outline: none; transform-origin: 50% 100%; transition: transform 160ms cubic-bezier(.23,1,.32,1); animation: org-entra 260ms cubic-bezier(.23,1,.32,1); }
-.org-boneco:hover, .org-boneco:focus-visible { transform: translateY(-6px) scale(1.06); }
-.org-boneco:active { transform: translateY(-2px) scale(.97); }
-.org-boneco-off { opacity: .25; }
-.org-nome { font: 700 10.5px/1 system-ui, sans-serif; background: rgba(255,255,255,.96); color: #141414; padding: 3px 6px; border-radius: 6px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.3); border-bottom: 2px solid var(--c); }
-.org-cabeca { position: relative; width: 22px; height: 22px; margin-top: 4px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pele) 70%, white), var(--pele) 60%, color-mix(in srgb, var(--pele) 75%, black)); z-index: 1; }
-.org-capacete { position: absolute; left: -3px; top: -6px; width: 28px; height: 14px; border-radius: 14px 14px 2px 2px; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, white), var(--c)); box-shadow: 0 2px 0 color-mix(in srgb, var(--c) 60%, black); }
-.org-tronco { display: grid; place-items: center; width: 36px; height: 30px; margin-top: -3px; border-radius: 13px 13px 6px 6px; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 65%, white), var(--c) 55%, color-mix(in srgb, var(--c) 75%, black)); color: var(--t); font: 800 11px/1 system-ui, sans-serif; box-shadow: inset 0 -3px 0 rgba(0,0,0,.18); }
-.org-pernas { display: flex; gap: 4px; }
-.org-pernas i { width: 12px; height: 12px; background: #27272a; border-radius: 0 0 4px 4px; }
-.org-placa { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; background: var(--c); color: var(--t); font: 800 14px/1 system-ui, sans-serif; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.35); pointer-events: none; transition: transform 180ms cubic-bezier(.23,1,.32,1); transform-origin: 50% 100%; }
-.org-placa b { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: rgba(0,0,0,.22); font-size: 12px; }
-.org-placa-on { transform: scale(1.15); }
-.org-placa::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: var(--c); }
-@keyframes org-entra { from { opacity: 0; transform: translateY(-16px) scale(.9); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .org-boneco { animation: none; transition: none; } }
-`;
+const CartaoTopo: React.FC<{ depto: Departamento; ctx: Contexto }> = ({ depto, ctx }) => {
+  const membros = ctx.pessoasDe(depto.id);
+  const aceso = ctx.destaque === depto.id || ctx.sobre === depto.id;
+  return (
+    <div
+      data-area={depto.id}
+      className="og-cartao flex min-w-[260px] items-center gap-3 rounded-2xl border-2 bg-[#141414] px-4 py-3 text-white"
+      style={{ borderColor: depto.cor, boxShadow: aceso ? `0 0 0 4px color-mix(in srgb, ${depto.cor} 40%, transparent), 0 10px 30px -8px ${depto.cor}` : '0 8px 24px -8px rgba(0,0,0,.5)', transform: aceso ? 'translateY(-3px)' : undefined }}
+    >
+      <div className="flex items-center pl-[16px]">
+        {membros.length === 0 && <span className="-ml-[16px] grid h-12 w-12 place-items-center rounded-full bg-white/10 text-white/50"><HardHat className="h-6 w-6" /></span>}
+        {membros.map((p) => <Avatar key={p.id} pessoa={p} cor={depto.cor} tamanho={48} sobreposto arrastando={ctx.arrastandoId === p.id} onPointerDown={ctx.iniciar(p)} />)}
+      </div>
+      <div>
+        <h3 className="text-base font-extrabold leading-tight">{membros.length ? membros.map((p) => p.nome).join(' · ') : depto.nome}</h3>
+        <p className="text-xs font-semibold" style={{ color: depto.cor }}>{depto.nome}</p>
+      </div>
+    </div>
+  );
+};
 
 export const OrganogramaFabrica: React.FC = () => {
   const [dados, setDados] = useState<OrganogramaDados | null>(null);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
-  const [rz, setRz] = useState(-32);
-  const [rx, setRx] = useState(54);
+  const [aba, setAba] = useState<Aba>('geral');
+  const [foco, setFoco] = useState<DepartamentoId | null>(null);
+  const [passando, setPassando] = useState<DepartamentoId | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [girando, setGirando] = useState(false);
-  const [destaque, setDestaque] = useState<DepartamentoId | null>(null);
-  const [arraste, setArraste] = useState<{ id: string; x: number; y: number; sobre: DepartamentoId | null } | null>(null);
-  const [tamanho, setTamanho] = useState({ w: 1000, h: 640 });
-  const palcoRef = useRef<HTMLDivElement>(null);
-  const vista = useRef({ rz: -32, rx: 54, zoom: 1 });
-  const quadro = useRef(0);
-  vista.current = { rz, rx, zoom };
+  const [larguraCaixa, setLarguraCaixa] = useState(1000);
+  const [telaCheia, setTelaCheia] = useState(false);
+  const [busca, setBusca] = useState('');
+  const cartaoRef = useRef<HTMLElement>(null);
+  const arvoreRef = useRef<HTMLDivElement>(null);
 
-  const porId = useMemo(() => new Map(DEPARTAMENTOS.map((d) => [d.id, d] as const)), []);
-  const pessoas = dados?.pessoas ?? [];
+  const pessoas = useMemo(() => dados?.pessoas ?? [], [dados]);
+  const pessoasDe = useCallback((id: DepartamentoId) => pessoas.filter((p) => p.depto === id), [pessoas]);
 
   // ---- Carregar e gravar ----
 
@@ -185,102 +219,33 @@ export const OrganogramaFabrica: React.FC = () => {
     }
   };
 
-  // ---- Câmera ----
+  const { arraste, iniciar } = useArrastar((id, depto) => void mover(id, depto), salvando);
+
+  // ---- Árvore: cabe na largura disponível; o zoom do usuário vem por cima ----
 
   useEffect(() => {
-    const el = palcoRef.current;
+    const el = arvoreRef.current;
     if (!el) return;
-    const medir = () => setTamanho({ w: el.clientWidth, h: el.clientHeight });
+    const medir = () => setLarguraCaixa(el.clientWidth);
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(el);
-    const roda = (e: WheelEvent) => {
-      e.preventDefault();
-      setZoom((z) => limitar(z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.5, 2.4));
-    };
-    el.addEventListener('wheel', roda, { passive: false });
-    return () => { observador.disconnect(); el.removeEventListener('wheel', roda); cancelAnimationFrame(quadro.current); };
-  }, [dados !== null]);
+    return () => observador.disconnect();
+  }, [aba, dados !== null]);
 
-  const irPara = (alvo: { rz?: number; rx?: number; zoom?: number }) => {
-    cancelAnimationFrame(quadro.current);
-    const de = { ...vista.current };
-    const para = { rz: alvo.rz ?? de.rz, rx: alvo.rx ?? de.rx, zoom: alvo.zoom ?? de.zoom };
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setRz(para.rz); setRx(para.rx); setZoom(para.zoom); return; }
-    const inicio = performance.now();
-    const passo = (agora: number) => {
-      const t = Math.min(1, (agora - inicio) / 320);
-      const e = 1 - (1 - t) ** 4;
-      setRz(de.rz + (para.rz - de.rz) * e);
-      setRx(de.rx + (para.rx - de.rx) * e);
-      setZoom(de.zoom + (para.zoom - de.zoom) * e);
-      if (t < 1) quadro.current = requestAnimationFrame(passo);
-    };
-    quadro.current = requestAnimationFrame(passo);
+  useEffect(() => {
+    const mudou = () => setTelaCheia(document.fullscreenElement === cartaoRef.current);
+    document.addEventListener('fullscreenchange', mudou);
+    return () => document.removeEventListener('fullscreenchange', mudou);
+  }, []);
+
+  const alternarTelaCheia = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void cartaoRef.current?.requestFullscreen?.();
   };
 
-  const iniciarGiro = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    cancelAnimationFrame(quadro.current);
-    const x0 = e.clientX, y0 = e.clientY, base = { ...vista.current };
-    setGirando(true);
-    const mover = (ev: PointerEvent) => {
-      setRz(base.rz + (ev.clientX - x0) * 0.35);
-      setRx(limitar(base.rx - (ev.clientY - y0) * 0.25, 20, 84));
-    };
-    const parar = () => {
-      setGirando(false);
-      window.removeEventListener('pointermove', mover);
-      window.removeEventListener('pointerup', parar);
-      window.removeEventListener('pointercancel', parar);
-    };
-    window.addEventListener('pointermove', mover);
-    window.addEventListener('pointerup', parar);
-    window.addEventListener('pointercancel', parar);
-  };
-
-  // ---- Arrastar funcionário ----
-
-  const areaEm = (x: number, y: number): DepartamentoId | null => {
-    for (const el of document.elementsFromPoint(x, y)) {
-      if (el.closest('[data-figura]')) continue;
-      const area = el.closest<HTMLElement>('[data-area]');
-      if (area) return area.dataset.area as DepartamentoId;
-    }
-    return null;
-  };
-
-  const iniciarArraste = (pessoa: PessoaOrganograma) => (e: React.PointerEvent) => {
-    if (e.button !== 0 || salvando) return;
-    e.stopPropagation();
-    const x0 = e.clientX, y0 = e.clientY;
-    let ativo = false;
-    const andar = (ev: PointerEvent) => {
-      if (!ativo && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
-      ativo = true;
-      setArraste({ id: pessoa.id, x: ev.clientX, y: ev.clientY, sobre: areaEm(ev.clientX, ev.clientY) });
-    };
-    const limpar = () => {
-      window.removeEventListener('pointermove', andar);
-      window.removeEventListener('pointerup', soltar);
-      window.removeEventListener('pointercancel', cancelar);
-      window.removeEventListener('keydown', tecla);
-      setArraste(null);
-    };
-    const soltar = (ev: PointerEvent) => {
-      const destino = ativo ? areaEm(ev.clientX, ev.clientY) : null;
-      limpar();
-      if (destino && destino !== pessoa.depto) void mover(pessoa.id, destino);
-    };
-    const cancelar = () => limpar();
-    const tecla = (ev: KeyboardEvent) => { if (ev.key === 'Escape') limpar(); };
-    window.addEventListener('pointermove', andar);
-    window.addEventListener('pointerup', soltar);
-    window.addEventListener('pointercancel', cancelar);
-    window.addEventListener('keydown', tecla);
-  };
-
-  // ---- Tela ----
+  const topo = departamentoPorId.get(DEPARTAMENTO_TOPO)!;
+  const filhos = useMemo(() => DEPARTAMENTOS.filter((d) => d.id !== DEPARTAMENTO_TOPO), []);
 
   if (!dados) {
     return (
@@ -290,182 +255,177 @@ export const OrganogramaFabrica: React.FC = () => {
     );
   }
 
-  const encaixe = Math.min(tamanho.w / 1250, tamanho.h / 820);
-  const escala = encaixe * zoom;
-  const arrastado = arraste ? pessoas.find((p) => p.id === arraste.id) : null;
-  const deptoArrastado = arrastado ? porId.get(arrastado.depto) : null;
-  const sobre = arraste?.sobre ? porId.get(arraste.sobre) : null;
-  const atualizado = dados.atualizadoEm ? `${new Date(dados.atualizadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${dados.atualizadoPor ? ` por ${dados.atualizadoPor}` : ''}` : null;
-
-  const botao = 'inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white transition-[transform,background-color] duration-150 ease-out hover:bg-white/20 active:scale-95';
+  const destaque = passando ?? foco;
+  const ctx: Contexto = { pessoasDe, iniciar, arrastandoId: arraste?.id ?? null, sobre: arraste?.sobre ?? null, destaque };
+  const ajuste = Math.min(1, (larguraCaixa - 24) / LARGURA_ARVORE);
+  const atualizado = dados.atualizadoEm ? new Date(dados.atualizadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).replace(', ', ' às ') : null;
+  const btnZoom = 'grid h-9 w-9 place-items-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-[transform,background-color] duration-150 hover:bg-zinc-50 active:scale-95';
+  const equipe = [...pessoas].filter((p) => p.nome.toLowerCase().includes(busca.trim().toLowerCase())).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
   return (
     <div className="space-y-4">
       <style>{CSS}</style>
 
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-zinc-900">Organograma da fábrica</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            {pessoas.length} funcionários em {DEPARTAMENTOS.length} departamentos. Arraste um funcionário para outra área para mudar de departamento.
-          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-zinc-900">Organograma da Empresa</h1>
+          <p className="mt-1 text-sm text-zinc-500">Visualize a estrutura organizacional e navegue pelos departamentos. Arraste um funcionário para mudar de departamento.</p>
         </div>
-        <div className="flex items-center gap-3 text-xs text-zinc-500">
-          {salvando && <span className="inline-flex items-center gap-1"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Salvando…</span>}
-          {atualizado && !salvando && <span>Última mudança: {atualizado}</span>}
-          <button type="button" onClick={() => void restaurar()} disabled={salvando} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 font-semibold text-zinc-700 transition-[transform,background-color] duration-150 hover:bg-zinc-50 active:scale-[0.97] disabled:opacity-50">
-            <Undo2 className="h-3.5 w-3.5" /> Organização inicial
-          </button>
-        </div>
+        <button type="button" onClick={() => void restaurar()} disabled={salvando} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-semibold text-zinc-700 transition-[transform,background-color] duration-150 hover:bg-zinc-50 active:scale-[0.97] disabled:opacity-50">
+          <Undo2 className="h-4 w-4" /> Organização inicial
+        </button>
       </header>
 
       {erro && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700" role="alert">{erro}</div>}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-[radial-gradient(ellipse_at_50%_20%,#2b2b34,#141418_70%)] shadow-xl">
-          <div ref={palcoRef} className={`org-palco relative h-[560px] w-full lg:h-[calc(100vh-240px)] lg:min-h-[560px] ${girando ? 'org-gira' : ''}`} onPointerDown={iniciarGiro}>
-            <div
-              className="org-planta"
-              style={{
-                width: LARGURA,
-                height: ALTURA,
-                marginLeft: -LARGURA / 2,
-                marginTop: -ALTURA / 2,
-                transform: `scale(${escala}) rotateX(${rx}deg) rotateZ(${rz}deg)`,
-                ['--rz' as string]: `${rz}deg`,
-                ['--rx' as string]: `${rx}deg`,
-              }}
-            >
-              {/* Chão da fábrica */}
-              <div style={{ position: 'absolute', inset: 0, transformStyle: 'preserve-3d' }}>
-                <Caixa
-                  w={LARGURA}
-                  h={ALTURA}
-                  d={ESPESSURA_CHAO}
-                  lado="#52525b"
-                  topo={
-                    <>
-                      {[{ l: 290, t: 0, w: 0, h: ALTURA }, { l: 510, t: 0, w: 0, h: ALTURA }, { l: 0, t: 245, w: LARGURA, h: 0 }, { l: 0, t: 475, w: LARGURA, h: 0 }].map((r, i) => (
-                        <div key={i} style={{ position: 'absolute', left: r.l, top: r.t, width: r.w, height: r.h, borderLeft: r.w === 0 ? '4px dashed rgba(250,204,21,.7)' : undefined, borderTop: r.h === 0 ? '4px dashed rgba(250,204,21,.7)' : undefined }} />
-                      ))}
-                    </>
-                  }
-                  topoStyle={{ background: 'linear-gradient(135deg,#d9dadf,#bfc1c9)', border: '6px solid #facc15', boxSizing: 'border-box' }}
-                />
-              </div>
-
-              {/* Áreas */}
-              {DEPARTAMENTOS.map((depto) => (
-                <AreaDaPlanta
-                  key={depto.id}
-                  depto={depto}
-                  area={AREAS[depto.id]}
-                  pessoas={pessoas.filter((p) => p.depto === depto.id)}
-                  aceso={destaque === depto.id || arraste?.sobre === depto.id}
-                  arrastandoId={arraste?.id ?? null}
-                  iniciarArraste={iniciarArraste}
-                />
+        <section ref={cartaoRef} className="flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 px-4 py-3">
+            <div className="flex flex-wrap gap-2" role="tablist">
+              {ABAS.map(({ id, nome, icone: Icone }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={aba === id}
+                  onClick={() => setAba(id)}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97] ${aba === id ? 'border-[#141414] bg-[#141414] text-white' : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'}`}
+                >
+                  <Icone className="h-4 w-4" /> {nome}
+                </button>
               ))}
             </div>
-
-            {/* Controles da câmera */}
-            <div className="absolute right-3 top-3 z-10 flex flex-col gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
-              <button type="button" className={botao} title="Girar para a esquerda" aria-label="Girar para a esquerda" onClick={() => irPara({ rz: vista.current.rz - 45 })}><RotateCcw className="h-4 w-4" /></button>
-              <button type="button" className={botao} title="Girar para a direita" aria-label="Girar para a direita" onClick={() => irPara({ rz: vista.current.rz + 45 })}><RotateCw className="h-4 w-4" /></button>
-              <button type="button" className={botao} title="Aproximar" aria-label="Aproximar" onClick={() => irPara({ zoom: limitar(vista.current.zoom * 1.25, 0.5, 2.4) })}><ZoomIn className="h-4 w-4" /></button>
-              <button type="button" className={botao} title="Afastar" aria-label="Afastar" onClick={() => irPara({ zoom: limitar(vista.current.zoom / 1.25, 0.5, 2.4) })}><ZoomOut className="h-4 w-4" /></button>
-              <button type="button" className={botao} title="Vista de cima" aria-label="Vista de cima" onClick={() => irPara({ rx: 82 })}><Maximize2 className="h-4 w-4" /></button>
-              <button type="button" className={`${botao} !bg-yellow-400 !text-zinc-900 hover:!bg-yellow-300`} title="Vista original" aria-label="Vista original" onClick={() => irPara({ rz: -32, rx: 54, zoom: 1 })}><Undo2 className="h-4 w-4" /></button>
-            </div>
-            <p className="pointer-events-none absolute bottom-3 left-4 text-[11px] text-white/50">Arraste o fundo para girar · roda do mouse para zoom</p>
-          </div>
-        </div>
-
-        {/* Quem está em cada departamento */}
-        <aside className="space-y-2 xl:max-h-[calc(100vh-240px)] xl:overflow-y-auto xl:pr-1">
-          {DEPARTAMENTOS.map((depto) => {
-            const membros = pessoas.filter((p) => p.depto === depto.id);
-            return (
-              <div
-                key={depto.id}
-                onMouseEnter={() => setDestaque(depto.id)}
-                onMouseLeave={() => setDestaque(null)}
-                className="rounded-xl border border-zinc-200 bg-white p-3 transition-[box-shadow,border-color] duration-150 hover:shadow-md"
-                style={{ borderLeft: `6px solid ${depto.cor}`, borderColor: destaque === depto.id ? depto.cor : undefined }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold text-zinc-900">{depto.nome}</h2>
-                  <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold" style={{ background: depto.cor, color: corDoTexto(depto.cor) }}>
-                    <Users className="h-3 w-3" /> {membros.length}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">{membros.length ? membros.map((m) => m.nome).join(' · ') : 'Ninguém neste departamento.'}</p>
+            {aba === 'geral' && (
+              <div className="flex gap-1.5">
+                <button type="button" className={btnZoom} title="Aproximar" aria-label="Aproximar" onClick={() => setZoom((z) => limitar(z * 1.15, 0.5, 1.8))}><ZoomIn className="h-4 w-4" /></button>
+                <button type="button" className={btnZoom} title="Afastar" aria-label="Afastar" onClick={() => setZoom((z) => limitar(z / 1.15, 0.5, 1.8))}><ZoomOut className="h-4 w-4" /></button>
+                <button type="button" className={btnZoom} title={telaCheia ? 'Sair da tela cheia' : 'Tela cheia'} aria-label={telaCheia ? 'Sair da tela cheia' : 'Tela cheia'} onClick={alternarTelaCheia}>{telaCheia ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}</button>
               </div>
-            );
-          })}
+            )}
+          </div>
+
+          <div className="min-h-[540px] flex-1 bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:18px_18px]">
+            {aba === 'geral' && (
+              <div ref={arvoreRef} className="overflow-auto p-3" style={{ maxHeight: telaCheia ? 'calc(100vh - 150px)' : undefined }}>
+                <div className="mx-auto flex flex-col items-center py-4" style={{ width: LARGURA_ARVORE, zoom: ajuste * zoom }}>
+                  <CartaoTopo depto={topo} ctx={ctx} />
+                  <div className="h-9 border-l-2 border-slate-300" />
+                  <div className="flex">
+                    {filhos.map((depto) => (
+                      <div key={depto.id} className="og-ramo"><CartaoDepartamento depto={depto} ctx={ctx} /></div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {aba === 'departamentos' && (
+              <div className="grid gap-3 p-4 md:grid-cols-2 2xl:grid-cols-3">
+                {DEPARTAMENTOS.map((depto) => {
+                  const Icone = ICONES[depto.id];
+                  const membros = pessoasDe(depto.id);
+                  const aceso = destaque === depto.id || arraste?.sobre === depto.id;
+                  return (
+                    <div key={depto.id} data-area={depto.id} className="og-cartao rounded-2xl border-[1.5px] p-4" style={{ borderColor: depto.cor, background: `color-mix(in srgb, ${depto.cor} ${aceso ? 18 : 7}%, #fff)`, boxShadow: aceso ? `0 0 0 4px color-mix(in srgb, ${depto.cor} 35%, transparent)` : undefined }}>
+                      <div className="mb-3 flex items-center gap-3">
+                        <span className="grid h-10 w-10 place-items-center rounded-full" style={{ background: depto.cor, color: corDoTexto(depto.cor) }}><Icone className="h-5 w-5" /></span>
+                        <div className="flex-1"><h3 className="font-extrabold text-zinc-900">{depto.nome}</h3><p className="text-xs text-zinc-500">{pessoasTexto(membros.length)}</p></div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {membros.length === 0 && <p className="w-full rounded-lg border border-dashed border-zinc-300 py-4 text-center text-xs text-zinc-400">Arraste alguém para cá</p>}
+                        {membros.map((p) => (
+                          <div key={p.id} className={`flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-3 text-sm font-semibold text-zinc-800 shadow-sm ring-1 ring-zinc-200 ${arraste?.id === p.id ? 'opacity-30' : ''}`}>
+                            <Avatar pessoa={p} cor={depto.cor} tamanho={28} arrastando={false} onPointerDown={iniciar(p)} />
+                            {p.nome}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {aba === 'equipe' && (
+              <div className="p-4">
+                <label className="relative mb-3 block max-w-sm">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                  <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar funcionário" className="w-full rounded-lg border border-zinc-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-zinc-500" />
+                </label>
+                <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+                  {equipe.map((p) => {
+                    const depto = departamentoPorId.get(p.depto)!;
+                    return (
+                      <div key={p.id} className="flex items-center gap-3 border-b border-zinc-100 px-3 py-2 last:border-b-0">
+                        <Avatar pessoa={p} cor={depto.cor} tamanho={32} arrastando={false} onPointerDown={() => undefined} />
+                        <span className="flex-1 text-sm font-semibold text-zinc-900">{p.nome}</span>
+                        <select
+                          value={p.depto}
+                          disabled={salvando}
+                          onChange={(e) => void mover(p.id, e.target.value as DepartamentoId)}
+                          aria-label={`Departamento de ${p.nome}`}
+                          className="rounded-lg border-2 bg-white px-2 py-1.5 text-sm font-semibold outline-none"
+                          style={{ borderColor: depto.cor }}
+                        >
+                          {DEPARTAMENTOS.map((d) => <option key={d.id} value={d.id}>{d.nome}</option>)}
+                        </select>
+                      </div>
+                    );
+                  })}
+                  {equipe.length === 0 && <p className="p-6 text-center text-sm text-zinc-400">Ninguém encontrado.</p>}
+                </div>
+              </div>
+            )}
+
+            {aba === 'planta' && <div className="p-3"><Planta3D pessoas={pessoas} destaque={destaque} salvando={salvando} mover={(id, depto) => void mover(id, depto)} /></div>}
+          </div>
+
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 px-4 py-3 text-xs text-zinc-500">
+            <span className="inline-flex items-center gap-2"><Info className="h-4 w-4 text-blue-500" /> {atualizado ? `Última atualização: ${atualizado}${dados.atualizadoPor ? ` por ${dados.atualizadoPor}` : ''}` : 'Organização inicial, sem mudanças.'}</span>
+            <span className="flex items-center gap-4">
+              {salvando
+                ? <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-600"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Salvando…</span>
+                : <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Estrutura atualizada</span>}
+              <a href="/api/dashboard/organograma/pdf" download className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 font-semibold text-zinc-700 transition-[transform,background-color] duration-150 hover:bg-zinc-50 active:scale-[0.97]">
+                <FileDown className="h-4 w-4" /> Exportar PDF
+              </a>
+            </span>
+          </footer>
+        </section>
+
+        <aside className="space-y-3">
+          <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
+            <h2 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-zinc-900"><Layers className="h-4 w-4 text-blue-600" /> Departamentos</h2>
+            <ul>
+              {DEPARTAMENTOS.map((depto) => {
+                const n = pessoasDe(depto.id).length;
+                const ativo = foco === depto.id;
+                return (
+                  <li key={depto.id}>
+                    <button
+                      type="button"
+                      onClick={() => setFoco(ativo ? null : depto.id)}
+                      onMouseEnter={() => setPassando(depto.id)}
+                      onMouseLeave={() => setPassando(null)}
+                      className={`flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors duration-150 ${ativo ? 'bg-zinc-100' : 'hover:bg-zinc-50'}`}
+                    >
+                      <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: depto.cor }} />
+                      <span className="flex-1"><span className="block text-sm font-bold text-zinc-900">{depto.nome}</span><span className="block text-xs text-zinc-500">{pessoasTexto(n)}</span></span>
+                      <ChevronRight className="h-4 w-4 text-zinc-400" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <div className="flex items-center gap-4 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
+            <span className="grid h-12 w-12 place-items-center rounded-full bg-yellow-100 text-yellow-700"><Users className="h-6 w-6" /></span>
+            <div><p className="text-3xl font-extrabold leading-none text-zinc-900">{pessoas.length}</p><p className="mt-1 text-xs font-semibold text-zinc-500">Colaboradores em {DEPARTAMENTOS.length} departamentos</p></div>
+          </div>
         </aside>
       </div>
 
-      {/* Quem está sendo arrastado */}
-      {arraste && arrastado && deptoArrastado && (
-        <div className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-[130%]" style={{ left: arraste.x, top: arraste.y }}>
-          <div
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold shadow-2xl ring-2 ring-white transition-colors duration-150"
-            style={{ background: (sobre ?? deptoArrastado).cor, color: corDoTexto((sobre ?? deptoArrastado).cor) }}
-          >
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-black/20 text-xs font-extrabold">{iniciais(arrastado.nome)}</span>
-            <span>
-              {arrastado.nome}
-              <span className="block text-[11px] font-semibold opacity-85">{sobre ? (sobre.id === arrastado.depto ? 'Já está aqui' : `Soltar em ${sobre.nome}`) : 'Solte sobre um departamento'}</span>
-            </span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-const AreaDaPlanta: React.FC<{
-  depto: Departamento;
-  area: Area;
-  pessoas: PessoaOrganograma[];
-  aceso: boolean;
-  arrastandoId: string | null;
-  iniciarArraste: (p: PessoaOrganograma) => (e: React.PointerEvent) => void;
-}> = ({ depto, area, pessoas, aceso, arrastandoId, iniciarArraste }) => {
-  const lado = `color-mix(in srgb, ${depto.cor} 62%, #000)`;
-  return (
-    <div style={{ position: 'absolute', left: area.x, top: area.y, width: area.w, height: area.h, transformStyle: 'preserve-3d', transform: `translateZ(${ESPESSURA_CHAO}px)`, ['--c' as string]: depto.cor, ['--t' as string]: corDoTexto(depto.cor) }}>
-      <Caixa
-        w={area.w}
-        h={area.h}
-        d={ESPESSURA_AREA}
-        lado={lado}
-        topoProps={{ 'data-area': depto.id }}
-        topoStyle={{
-          background: aceso ? `color-mix(in srgb, ${depto.cor} 62%, #fff)` : `color-mix(in srgb, ${depto.cor} 30%, #f4f4f5)`,
-          border: `4px solid ${depto.cor}`,
-          boxSizing: 'border-box',
-          boxShadow: aceso ? `inset 0 0 50px ${depto.cor}` : undefined,
-          transition: 'background-color 160ms ease-out, box-shadow 160ms ease-out',
-        }}
-        topo={
-          <>
-            <CenaDoDepartamento id={depto.id} />
-            <PostePlaca x={area.w / 2} altura={ALTURA_POSTE} />
-            <div style={{ position: 'absolute', left: 12, right: 12, bottom: 8, top: 56, display: 'flex', flexWrap: 'wrap', alignContent: 'flex-end', gap: 0, transformStyle: 'preserve-3d' }}>
-              {pessoas.map((p) => (
-                <Funcionario key={p.id} pessoa={p} cor={depto.cor} arrastando={arrastandoId === p.id} onPointerDown={iniciarArraste(p)} />
-              ))}
-            </div>
-            <DePe x={area.w / 2} y={6} z={ALTURA_POSTE}>
-              <div className={`org-placa ${aceso ? 'org-placa-on' : ''}`}>
-                {depto.nome}<b>{pessoas.length}</b>
-              </div>
-            </DePe>
-          </>
-        }
-      />
+      <FantasmaArraste arraste={arraste} pessoas={pessoas} />
     </div>
   );
 };

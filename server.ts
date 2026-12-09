@@ -52,6 +52,7 @@ import { criarRotasQualidade } from './qualidadeRotas';
 import { enviarMensagemChat, listarMensagensChat, PASTA_ANEXOS_CHAT, type MensagemChatInterno } from './chatInterno';
 import { atualizarPedidoGestao, listarPedidosGestao } from './pedidosGestao';
 import { gravarOrganograma, lerOrganograma, restaurarOrganograma } from './organograma';
+import { gerarPdfOrganograma } from './pdfOrganograma';
 
 type SessaoAutenticada = NonNullable<Awaited<ReturnType<typeof obterSessao>>>;
 
@@ -990,6 +991,19 @@ Contexto da GFERRO:
     } catch (error: any) {
       console.error('Erro ao ler o organograma:', error?.message ?? error);
       res.status(500).json({ error: 'Não foi possível carregar o organograma.' });
+    }
+  });
+  app.get('/api/dashboard/organograma/pdf', async (_req, res) => {
+    try {
+      const doc = new PDFDocument({ margin: 32, size: 'A4', layout: 'landscape' });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'attachment; filename="organograma-gferro.pdf"');
+      doc.pipe(res);
+      gerarPdfOrganograma(doc, await lerOrganograma());
+      doc.end();
+    } catch (error: any) {
+      console.error('Erro ao gerar o PDF do organograma:', error?.message ?? error);
+      if (!res.headersSent) res.status(500).json({ error: 'Não foi possível gerar o PDF.' });
     }
   });
   app.put('/api/dashboard/organograma', async (req, res) => {

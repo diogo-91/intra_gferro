@@ -28,6 +28,9 @@ export const DEPARTAMENTOS: readonly Departamento[] = [
   { id: 'logistica', nome: 'Logística', cor: '#f97316' },
 ];
 
+/** O departamento de quem comanda a produção: fica no alto do organograma. */
+export const DEPARTAMENTO_TOPO: DepartamentoId = 'encarregado';
+
 export interface PessoaOrganograma {
   id: string;
   nome: string;
