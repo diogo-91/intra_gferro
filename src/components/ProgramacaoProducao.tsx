@@ -581,6 +581,8 @@ export const ProgramacaoProducao: React.FC = () => {
 
   /** Andamento na fábrica: relê a cada minuto enquanto uma das telas que o usam está aberta. */
   const [fabrica, setFabrica] = useState<Fabrica>({ pedidos: null, falhou: false });
+  /** Sobe a cada clique em "Atualizar" para reler também o andamento da fábrica na hora. */
+  const [rodada, setRodada] = useState(0);
   useEffect(() => {
     if (aba !== 'programacao' && aba !== 'status') return;
     let cancelado = false;
@@ -591,7 +593,7 @@ export const ProgramacaoProducao: React.FC = () => {
     void buscar();
     const repete = setInterval(buscar, 60_000);
     return () => { cancelado = true; clearInterval(repete); };
-  }, [aba, dados?.geradoEm]);
+  }, [aba, dados?.geradoEm, rodada]);
 
   useEffect(() => {
     if (!alvo || dados?.mes !== alvo.mes) return;
@@ -749,7 +751,7 @@ export const ProgramacaoProducao: React.FC = () => {
         <div className="flex items-center gap-4">
           <ChartNoAxesCombined className="hidden h-9 w-9 shrink-0 text-yellow-400 sm:block print:hidden" strokeWidth={2.25} aria-hidden="true" />
           <div>
-          <h1 className="text-xl font-bold leading-tight tracking-tight text-white print:text-[#141414]">Programação de Produção</h1>
+          <h1 className="text-xl font-bold leading-tight tracking-tight text-white print:text-[#141414]">Programação PCP</h1>
           <p className="mt-0.5 text-[11px] text-neutral-400 print:text-[#66635d]">
             Carteira do Nomus{dados?.ultimaSync ? ` sincronizada em ${new Date(dados.ultimaSync).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}. Nada é escrito no Nomus.
           </p>
@@ -763,8 +765,8 @@ export const ProgramacaoProducao: React.FC = () => {
             </select>
             <ChevronDown className="pointer-events-none -ml-7 mr-3 h-4 w-4 shrink-0" aria-hidden="true" />
           </label>
-          <button type="button" onClick={() => carregar(mes)} disabled={carregando} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f1f1f] px-3 py-2 text-xs font-semibold text-white ring-1 ring-white/15 transition hover:bg-[#2b2b2b] active:scale-[0.97] disabled:opacity-40">
-            <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} aria-hidden="true" /> Recalcular
+          <button type="button" onClick={() => { void carregar(mes, true); setRodada((r) => r + 1); }} disabled={carregando} className="inline-flex items-center gap-1.5 rounded-lg bg-yellow-400 px-3 py-2 text-xs font-bold text-[#141414] transition hover:bg-yellow-300 active:scale-[0.97] disabled:opacity-60">
+            <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} aria-hidden="true" /> {carregando ? 'Atualizando…' : 'Atualizar'}
           </button>
           {aba === 'programacao' && (
           <>

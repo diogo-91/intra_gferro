@@ -101,7 +101,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'dashboard-mapa', label: 'Mapa', icon: MapIcon },
         { id: 'financeiro', label: 'Financeiro', icon: Wallet, subitens: [{ id: 'programacao', label: 'Programação', icon: ClipboardList }, { id: 'saidas', label: 'Saídas', icon: BarChart3 }, { id: 'financeiro-eps', label: 'Placas de EPS', icon: Boxes }, { id: 'financeiro-comissoes', label: 'Comissões', icon: HandCoins }] },
         { id: 'producao', label: 'Produção', icon: Factory },
-        { id: 'dashboard-programacao', label: 'Programação', icon: CalendarRange },
+        { id: 'dashboard-programacao', label: 'Programação PCP', icon: CalendarRange },
         { id: 'dashboard-estoque', label: 'Estoque', icon: Warehouse },
         { id: 'gestao', label: 'Gestão', icon: Target },
       ],
