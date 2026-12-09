@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, Box, CalendarDays, ChartNoAxesCombined, ChevronDown, CircleCheck, Factory, FileDown, ListChecks, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Box, CalendarDays, ChartNoAxesCombined, ChevronDown, CircleCheck, Factory, FileDown, Gauge, ListChecks, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
 import {
   ETAPAS_ADIANTADAS,
   SETORES,
@@ -30,6 +30,7 @@ import { ProgramacaoBusca, type AlvoDaBusca } from './ProgramacaoBusca';
 import type { AndamentoDoPedido, SituacaoNaFabrica } from '../utils/andamentoPedidos';
 import { ProgramacaoCargas, type VisaoDaCarteira } from './ProgramacaoCargas';
 import { ProgramacaoStatus } from './ProgramacaoStatus';
+import { ProgramacaoResumo } from './ProgramacaoResumo';
 import { ProgramacaoIncluirPedido } from './ProgramacaoIncluirPedido';
 import { ProgramacaoRegras } from './ProgramacaoRegras';
 import { ProgramacaoVisaoGeral } from './ProgramacaoVisaoGeral';
@@ -543,7 +544,7 @@ export const ProgramacaoProducao: React.FC = () => {
   const [recado, setRecado] = useState<{ erro: boolean; texto: string } | null>(null);
   const [verRegras, setVerRegras] = useState(false);
   /** A tela abre na visão geral do material; a programação (semanas e dias) fica na outra aba. */
-  const [aba, setAba] = useState<'material' | 'programacao' | 'status' | 'calendario'>('material');
+  const [aba, setAba] = useState<'material' | 'programacao' | 'status' | 'resumo' | 'calendario'>('material');
   /** O que está aberto no calendário (semana, quinzena ou mês); continua igual ao trocar de aba ou de mês. */
   const [calendario, setCalendario] = useState<PosicaoCalendario>({ visao: 'semana', foco: '' });
   /** Escolha da busca esperando o mês dela carregar, e o pedido que fica marcado no dia. */
@@ -588,7 +589,7 @@ export const ProgramacaoProducao: React.FC = () => {
   /** Sobe a cada clique em "Atualizar" para reler também o andamento da fábrica na hora. */
   const [rodada, setRodada] = useState(0);
   useEffect(() => {
-    if (aba !== 'programacao' && aba !== 'status') return;
+    if (aba !== 'programacao' && aba !== 'status' && aba !== 'resumo') return;
     let cancelado = false;
     const buscar = () => fetch('/api/producao/andamento-pedidos', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
@@ -732,7 +733,7 @@ export const ProgramacaoProducao: React.FC = () => {
     const pedir = async (caminho: string, method: 'GET' | 'POST') => {
       const r = await fetch(`/api/dashboard/programacao/${caminho}`, { method, credentials: 'include' });
       const corpo = await r.json().catch(() => null);
-      if (!r.ok) throw new Error(corpo?.error || 'Não foi possível atualizar.');
+      if (!r.ok) throw new Error(corpo?.error || `Não foi possível atualizar (erro ${r.status}). Se a intranet acabou de ser atualizada, espere um minuto e tente de novo.`);
       return corpo;
     };
     const dormir = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
@@ -747,10 +748,18 @@ export const ProgramacaoProducao: React.FC = () => {
       const antes = (await lerFabrica().catch(() => null))?.atualizadoEm;
       const limite = Date.now() + 15 * 60_000;
       let estado: any = null;
+      let falhas = 0;
       do {
         await dormir(3000);
         if (!telaAberta.current) return;
-        estado = await pedir('atualizacao', 'GET');
+        // Uma falha passageira (a intranet reiniciando, rede) não derruba a espera: só desiste depois de 10 seguidas.
+        try {
+          estado = await pedir('atualizacao', 'GET');
+          falhas = 0;
+        } catch (e) {
+          if (++falhas >= 10) throw e;
+          estado = { rodando: true };
+        }
       } while (estado?.rodando && Date.now() < limite);
       if (!telaAberta.current) return;
       await carregar(mes, true);
@@ -855,7 +864,7 @@ export const ProgramacaoProducao: React.FC = () => {
       </header>
 
       <div className="flex flex-wrap gap-2 print:hidden" role="tablist">
-        {([['material', 'Material', Box], ['programacao', 'Programação', ListChecks], ['status', 'Programação Status', CircleCheck], ['calendario', 'Calendário', CalendarDays]] as const).map(([id, nome, Icone]) => (
+        {([['material', 'Material', Box], ['programacao', 'Programação', ListChecks], ['status', 'Programação Status', CircleCheck], ['resumo', 'Resumo', Gauge], ['calendario', 'Calendário', CalendarDays]] as const).map(([id, nome, Icone]) => (
           <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold transition active:scale-[0.97] ${aba === id ? 'bg-[#141414] text-white shadow-lg' : 'bg-white text-[#33322f] ring-1 ring-black/[0.06] hover:bg-[#f9f9f8]'}`}>
             <Icone className={`h-4 w-4 ${aba === id ? 'text-yellow-400' : ''}`} aria-hidden="true" /> {nome}
           </button>
@@ -914,6 +923,16 @@ export const ProgramacaoProducao: React.FC = () => {
             // a tabela do dia fica lá embaixo: leva a tela até ela
             setTimeout(() => document.getElementById('programacao-diaria')?.scrollIntoView({ block: 'start' }), 50);
           }}
+        />
+      )}
+
+      {dados && aba === 'resumo' && (
+        <ProgramacaoResumo
+          dados={dados}
+          semanaSel={semanaSel}
+          diaSel={diaSel}
+          aoEscolher={(s, d) => { setSemanaSel(s); setDiaSel(d); setPeriodoEscolhido(null); setDestaque(null); }}
+          fabrica={fabrica}
         />
       )}
 
