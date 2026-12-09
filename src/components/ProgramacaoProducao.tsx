@@ -326,7 +326,7 @@ const SITUACOES: Record<SituacaoNaFabrica, { nome: string; fundo: string; barra:
 };
 
 /** `pedidos` null = ainda sem resposta do Apontamento; as linhas ficam sem cor. */
-interface Fabrica { pedidos: Record<number, AndamentoDoPedido> | null; falhou: boolean }
+interface Fabrica { pedidos: Record<number, AndamentoDoPedido> | null; falhou: boolean; atualizadoEm?: string }
 
 /** Pedido que não está no quadro do Apontamento ainda não começou nada. */
 const andamentoDe = (fabrica: Fabrica | undefined, numero: number): (AndamentoDoPedido & { semOrdem?: boolean }) | null =>
@@ -592,7 +592,7 @@ export const ProgramacaoProducao: React.FC = () => {
     let cancelado = false;
     const buscar = () => fetch('/api/producao/andamento-pedidos', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
-      .then((corpo) => { if (!cancelado) setFabrica({ pedidos: corpo.pedidos, falhou: false }); })
+      .then((corpo) => { if (!cancelado) setFabrica({ pedidos: corpo.pedidos, falhou: false, atualizadoEm: corpo.atualizadoEm }); })
       .catch(() => { if (!cancelado) setFabrica((f) => ({ ...f, falhou: true })); });
     void buscar();
     const repete = setInterval(buscar, 60_000);
@@ -735,21 +735,44 @@ export const ProgramacaoProducao: React.FC = () => {
       if (!r.ok) throw new Error(corpo?.error || 'Não foi possível atualizar.');
       return corpo;
     };
+    const dormir = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+    const lerFabrica = async () => {
+      const r = await fetch('/api/producao/andamento-pedidos', { credentials: 'include' });
+      if (!r.ok) throw new Error(`${r.status}`);
+      return r.json() as Promise<{ pedidos: Record<number, AndamentoDoPedido>; atualizadoEm?: string }>;
+    };
     try {
-      await pedir('atualizar-nomus', 'POST');
+      const { apontamento } = await pedir('atualizar-nomus', 'POST');
+      // O Apontamento relê o Nomus por conta própria: guarda a hora do retrato de antes para saber quando ele trocar.
+      const antes = (await lerFabrica().catch(() => null))?.atualizadoEm;
       const limite = Date.now() + 15 * 60_000;
       let estado: any = null;
       do {
-        await new Promise((ok) => setTimeout(ok, 3000));
+        await dormir(3000);
         if (!telaAberta.current) return;
         estado = await pedir('atualizacao', 'GET');
       } while (estado?.rodando && Date.now() < limite);
       if (!telaAberta.current) return;
       await carregar(mes, true);
+
+      // Status (cores): espera até 3 min o Apontamento terminar a leitura dele.
+      let fab: Awaited<ReturnType<typeof lerFabrica>> | null = null;
+      const fimDaEspera = Date.now() + 3 * 60_000;
+      for (;;) {
+        fab = await lerFabrica().catch(() => null);
+        if (fab && (!apontamento || !antes || fab.atualizadoEm !== antes)) break;
+        if (Date.now() > fimDaEspera || !telaAberta.current) break;
+        await dormir(5000);
+      }
+      if (!telaAberta.current) return;
+      if (fab) setFabrica({ pedidos: fab.pedidos, falhou: false, atualizadoEm: fab.atualizadoEm });
       setRodada((r) => r + 1);
+      const statusAtualizou = Boolean(fab) && Boolean(apontamento) && (!antes || fab?.atualizadoEm !== antes);
       setRecado(estado?.rodando
         ? { erro: true, texto: 'A atualização do Nomus ainda está rodando. Clique em Atualizar de novo daqui a pouco.' }
-        : estado?.aviso ? { erro: true, texto: estado.aviso } : { erro: false, texto: 'Dados atualizados com o Nomus.' });
+        : estado?.aviso ? { erro: true, texto: estado.aviso }
+        : !statusAtualizou ? { erro: true, texto: 'Programação atualizada com o Nomus, mas o Apontamento ainda não terminou de atualizar o status (as cores). Clique em Atualizar de novo daqui a pouco.' }
+        : { erro: false, texto: 'Programação e status atualizados com o Nomus.' });
     } catch (e: any) {
       if (telaAberta.current) setRecado({ erro: true, texto: e?.message || 'Não foi possível atualizar.' });
     } finally {
@@ -791,6 +814,7 @@ export const ProgramacaoProducao: React.FC = () => {
           <h1 className="text-xl font-bold leading-tight tracking-tight text-white print:text-[#141414]">Programação PCP</h1>
           <p className="mt-0.5 text-[11px] text-neutral-400 print:text-[#66635d]">
             Carteira do Nomus{dados?.ultimaSync ? ` sincronizada em ${new Date(dados.ultimaSync).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}. Nada é escrito no Nomus.
+            {fabrica.atualizadoEm ? ` Status lido do Apontamento (dados de ${new Date(fabrica.atualizadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}).` : ''}
           </p>
           </div>
         </div>

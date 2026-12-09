@@ -42,7 +42,8 @@ async function fetchJson(url: string): Promise<any> {
 let cacheKanban: { atualizadoEm: number; dado: KanbanProducao } | null = null;
 let cacheKanbanEmAndamento: Promise<KanbanProducao> | null = null;
 
-export async function getKanbanProducao(): Promise<KanbanProducao> {
+/** `fresco`: espera a leitura nova em vez de devolver o retrato velho (cai no velho só se o Apontamento falhar). */
+export async function getKanbanProducao(fresco = false): Promise<KanbanProducao> {
   const agora = Date.now();
   if (cacheKanban && agora - cacheKanban.atualizadoEm < CACHE_TTL_KANBAN_MS) {
     return cacheKanban.dado;
@@ -61,7 +62,22 @@ export async function getKanbanProducao(): Promise<KanbanProducao> {
     cacheKanbanEmAndamento.catch((erro) => console.error('Erro ao atualizar o kanban do Apontamento:', erro.message));
   }
 
+  if (fresco) {
+    try {
+      return await cacheKanbanEmAndamento;
+    } catch (erro) {
+      if (cacheKanban) return cacheKanban.dado;
+      throw erro;
+    }
+  }
   return cacheKanban?.dado ?? (await cacheKanbanEmAndamento);
+}
+
+/** Manda o Apontamento reler as ordens e os apontamentos no Nomus agora (ele responde na hora e atualiza em segundo plano). */
+export async function forcarAtualizacaoDoKanban(): Promise<void> {
+  const resposta = await fetch(`${getBaseUrl()}/api/kanban/atualizar`, { method: 'POST', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  if (!resposta.ok) throw new Error(`Apontamento de Produção respondeu ${resposta.status} ao pedir a atualização`);
+  cacheKanban = null;
 }
 
 // ---- Relatório de produção (histórico por intervalo de datas) ----

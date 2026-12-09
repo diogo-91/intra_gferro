@@ -8,7 +8,7 @@ import PDFDocument from 'pdfkit';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
-import { getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
+import { forcarAtualizacaoDoKanban, getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
 import { descartarSemana, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
 import { gerarPdfProgramacao } from './pdfProgramacao';
@@ -965,8 +965,10 @@ Contexto da GFERRO:
   app.post('/api/dashboard/programacao/atualizar-nomus', async (req, res) => {
     try {
       if (!(await obterSessao(req))) return res.status(401).json({ error: 'Não autenticado.' });
+      // O status das linhas vem do Apontamento, que também lê o Nomus: manda ele atualizar junto (se falhar, a programação segue).
+      const apontamento = forcarAtualizacaoDoKanban().then(() => true, (erro) => { console.error('Erro ao pedir a atualização ao Apontamento:', erro?.message ?? erro); return false; });
       await iniciarAtualizacaoDoNomus();
-      res.status(202).json({ ok: true });
+      res.status(202).json({ ok: true, apontamento: await apontamento });
     } catch (error: any) {
       console.error('Erro ao pedir a atualização do Nomus:', error?.message ?? error);
       res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível pedir a atualização.' });
@@ -1168,7 +1170,8 @@ Contexto da GFERRO:
   // Situação de cada pedido na fábrica (cores da Programação). Só números de pedido e setores.
   app.get('/api/producao/andamento-pedidos', async (_req, res) => {
     try {
-      res.json({ pedidos: andamentoPorPedido(await getKanbanProducao()) });
+      const quadro = await getKanbanProducao(true);
+      res.json({ pedidos: andamentoPorPedido(quadro), atualizadoEm: quadro.atualizadoEm });
     } catch (error: any) {
       console.error('Erro ao buscar o andamento dos pedidos no Apontamento:', error);
       res.status(502).json({ error: 'Erro ao buscar dados do Apontamento de Produção' });
