@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RotateCcw, RotateCw, Undo2, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
-import { CenaDoDepartamento, PostePlaca } from './organogramaCenas';
 import { DEPARTAMENTOS, iniciais, type Departamento, type DepartamentoId, type PessoaOrganograma } from '../organograma';
 import { FantasmaArraste, corDoTexto, useArrastar } from './OrganogramaArraste';
 
@@ -11,7 +10,6 @@ const LARGURA = 1100;
 const ALTURA = 720;
 const ESPESSURA_CHAO = 10;
 const ESPESSURA_AREA = 14;
-const ALTURA_POSTE = 78; // a placa do departamento fica no alto de um poste, acima das máquinas
 const FIGURA_L = 72; // pegada de cada funcionário no chão
 const FIGURA_A = 70;
 
@@ -262,14 +260,12 @@ const AreaDaPlanta: React.FC<{
         }}
         topo={
           <>
-            <CenaDoDepartamento id={depto.id} />
-            <PostePlaca x={area.w / 2} altura={ALTURA_POSTE} />
             <div style={{ position: 'absolute', left: 12, right: 12, bottom: 8, top: 56, display: 'flex', flexWrap: 'wrap', alignContent: 'flex-end', gap: 0, transformStyle: 'preserve-3d' }}>
               {pessoas.map((p) => (
                 <Funcionario key={p.id} pessoa={p} cor={depto.cor} arrastando={arrastandoId === p.id} onPointerDown={iniciarArraste(p)} />
               ))}
             </div>
-            <DePe x={area.w / 2} y={6} z={ALTURA_POSTE}>
+            <DePe x={area.w / 2} y={22} z={2}>
               <div className={`org-placa ${aceso ? 'org-placa-on' : ''}`}>
                 {depto.nome}<b>{pessoas.length}</b>
               </div>
