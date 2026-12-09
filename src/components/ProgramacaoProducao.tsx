@@ -552,6 +552,10 @@ export const ProgramacaoProducao: React.FC = () => {
   /** Período escolhido para o relatório; null = acompanha o dia aberto na tela. */
   const [periodoEscolhido, setPeriodoEscolhido] = useState<{ de: string; ate: string } | null>(null);
   const [gerando, setGerando] = useState(false);
+  /** "Atualizar": a busca no Nomus roda em segundo plano no serviço; a tela acompanha até acabar. */
+  const [atualizando, setAtualizando] = useState(false);
+  const telaAberta = useRef(true);
+  useEffect(() => () => { telaAberta.current = false; }, []);
 
   /** `manter`: recarrega sem voltar para a primeira semana/dia (depois de uma edição). */
   const carregar = useCallback(async (m: string, manter = false) => {
@@ -720,6 +724,39 @@ export const ProgramacaoProducao: React.FC = () => {
   const dataSel = dia?.dia ?? diaDoCorteSeparado?.corte ?? '';
   const periodo = periodoEscolhido ?? { de: dataSel, ate: dataSel };
 
+  /** Manda o serviço buscar tudo de novo no Nomus, espera terminar (até 15 min) e recarrega a programação e o andamento da fábrica. */
+  const atualizarDoNomus = async () => {
+    if (atualizando) return;
+    setAtualizando(true);
+    setRecado(null);
+    const pedir = async (caminho: string, method: 'GET' | 'POST') => {
+      const r = await fetch(`/api/dashboard/programacao/${caminho}`, { method, credentials: 'include' });
+      const corpo = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(corpo?.error || 'Não foi possível atualizar.');
+      return corpo;
+    };
+    try {
+      await pedir('atualizar-nomus', 'POST');
+      const limite = Date.now() + 15 * 60_000;
+      let estado: any = null;
+      do {
+        await new Promise((ok) => setTimeout(ok, 3000));
+        if (!telaAberta.current) return;
+        estado = await pedir('atualizacao', 'GET');
+      } while (estado?.rodando && Date.now() < limite);
+      if (!telaAberta.current) return;
+      await carregar(mes, true);
+      setRodada((r) => r + 1);
+      setRecado(estado?.rodando
+        ? { erro: true, texto: 'A atualização do Nomus ainda está rodando. Clique em Atualizar de novo daqui a pouco.' }
+        : estado?.aviso ? { erro: true, texto: estado.aviso } : { erro: false, texto: 'Dados atualizados com o Nomus.' });
+    } catch (e: any) {
+      if (telaAberta.current) setRecado({ erro: true, texto: e?.message || 'Não foi possível atualizar.' });
+    } finally {
+      if (telaAberta.current) setAtualizando(false);
+    }
+  };
+
   const gerarRelatorio = async () => {
     setGerando(true);
     setRecado(null);
@@ -765,8 +802,8 @@ export const ProgramacaoProducao: React.FC = () => {
             </select>
             <ChevronDown className="pointer-events-none -ml-7 mr-3 h-4 w-4 shrink-0" aria-hidden="true" />
           </label>
-          <button type="button" onClick={() => { void carregar(mes, true); setRodada((r) => r + 1); }} disabled={carregando} className="inline-flex items-center gap-1.5 rounded-lg bg-yellow-400 px-3 py-2 text-xs font-bold text-[#141414] transition hover:bg-yellow-300 active:scale-[0.97] disabled:opacity-60">
-            <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} aria-hidden="true" /> {carregando ? 'Atualizando…' : 'Atualizar'}
+          <button type="button" onClick={() => void atualizarDoNomus()} disabled={atualizando || carregando} title="Busca os pedidos de novo no Nomus e recalcula a programação (pode levar alguns minutos)" className="inline-flex items-center gap-1.5 rounded-lg bg-yellow-400 px-3 py-2 text-xs font-bold text-[#141414] transition hover:bg-yellow-300 active:scale-[0.97] disabled:opacity-60">
+            <RefreshCw className={`h-4 w-4 ${atualizando || carregando ? 'animate-spin' : ''}`} aria-hidden="true" /> {atualizando ? 'Buscando no Nomus…' : carregando ? 'Atualizando…' : 'Atualizar'}
           </button>
           {aba === 'programacao' && (
           <>

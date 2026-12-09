@@ -10,7 +10,7 @@ import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
 import { getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
-import { descartarSemana, gravarRegras, gravarSemana, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
+import { descartarSemana, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
 import { gerarPdfProgramacao } from './pdfProgramacao';
 import { andamentoPorPedido } from './src/utils/andamentoPedidos';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
@@ -958,6 +958,25 @@ Contexto da GFERRO:
     } catch (error: any) {
       console.error('Erro ao ler a programação de produção:', error?.message ?? error);
       res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível calcular a programação de produção.' });
+    }
+  });
+
+  // Botão "Atualizar": manda o serviço buscar tudo de novo no Nomus e deixa a tela acompanhar o andamento.
+  app.post('/api/dashboard/programacao/atualizar-nomus', async (req, res) => {
+    try {
+      if (!(await obterSessao(req))) return res.status(401).json({ error: 'Não autenticado.' });
+      await iniciarAtualizacaoDoNomus();
+      res.status(202).json({ ok: true });
+    } catch (error: any) {
+      console.error('Erro ao pedir a atualização do Nomus:', error?.message ?? error);
+      res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível pedir a atualização.' });
+    }
+  });
+  app.get('/api/dashboard/programacao/atualizacao', async (_req, res) => {
+    try {
+      res.json(await lerAtualizacaoDoNomus());
+    } catch (error: any) {
+      res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível ler o andamento da atualização.' });
     }
   });
 

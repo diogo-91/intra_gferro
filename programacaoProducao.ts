@@ -30,10 +30,23 @@ async function chamarServico(caminho: string, corpo?: unknown): Promise<any> {
   const dados: any = await resposta.json().catch(() => null);
   if (resposta.status === 400) throw Object.assign(new Error(dados?.erro || 'Pedido inválido.'), { status: 400 });
   if (resposta.status === 401) throw Object.assign(new Error('A senha entre a intranet e o serviço de pedidos (PEDIDOS_PCP_TOKEN) não confere.'), { status: 502 });
+  if (resposta.status === 409) throw Object.assign(new Error(dados?.erro || 'Já há uma atualização em andamento.'), { status: 409 });
   if (resposta.status === 404 || resposta.status === 405) throw Object.assign(new Error('O serviço de pedidos (PCP) ainda não tem esta função: implante a versão nova dele.'), { status: 502 });
   if (!resposta.ok || !dados) throw Object.assign(new Error(dados?.erro || `O serviço de pedidos (PCP) respondeu ${resposta.status}.`), { status: 502 });
   return dados;
 }
+
+/** Pede ao serviço que busque tudo de novo no Nomus (sincronização + cálculo de materiais). Responde na hora; roda em segundo plano. */
+export async function iniciarAtualizacaoDoNomus(): Promise<void> {
+  try {
+    await chamarServico('/api/atualizar', {});
+  } catch (erro: any) {
+    if (erro?.status !== 409) throw erro; // 409 = já havia uma rodando: a tela só acompanha
+  }
+}
+
+/** Andamento da atualização: { rodando, etapa, aviso, ultimaBoa: { finalizadoEm }, ... }. */
+export const lerAtualizacaoDoNomus = (): Promise<any> => chamarServico('/api/atualizacao');
 
 export async function lerProgramacaoDoMes(mes: string): Promise<ProgramacaoDoMes> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw Object.assign(new Error('Mês inválido.'), { status: 400 });
