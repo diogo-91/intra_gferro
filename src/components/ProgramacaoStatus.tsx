@@ -76,7 +76,7 @@ export const ProgramacaoStatus: React.FC<Props> = ({ dados, semanaSel, diaSel, a
                 {['Pedido', 'Cliente', 'Produto'].map((c) => <th key={c} rowSpan={2} className="px-2 py-2 first:pl-5">{c}</th>)}
                 <th rowSpan={2} className="px-2 py-2 text-right">Metragem (m²)</th>
                 <th rowSpan={2} className="px-2 py-2 text-right">Toneladas</th>
-                <th rowSpan={2} className="px-2 py-2">Entrega</th>
+                <th rowSpan={2} className="whitespace-nowrap px-2 py-2">Data Nomus</th>
                 <th rowSpan={2} className="px-2 py-2">Rota</th>
                 <th rowSpan={2} className="px-2 py-2 text-right">Recebível</th>
                 <th colSpan={COLUNAS.length} className="bg-yellow-400 px-2 py-1 text-center font-bold text-[#141414]">Status de produção e logística</th>
