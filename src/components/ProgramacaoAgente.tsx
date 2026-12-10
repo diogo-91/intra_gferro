@@ -7,7 +7,7 @@ import { Resposta } from './ProgramacaoAssistente';
 
 interface Encaixe { numero: number; codigo: string; cliente: string; prazo: string | null; dia: string; carrega: string; motivo: string }
 interface Rodada { id: number; em: string; motivo: string; resumo: string | null; erro: string | null; encaixes: Encaixe[] }
-interface Agente { ligado: boolean; alteradoEm: string | null; alteradoPor: string; pronto: boolean; motivo: string | null; rodando: boolean; ultimaVerificacao: string | null; rodadas: Rodada[] }
+interface Agente { ligado: boolean; alteradoEm: string | null; alteradoPor: string; pronto: boolean; motivo: string | null; rodando: boolean; ultimaVerificacao: string | null; resultado?: string | null; semanasGravadas?: string[]; rodadas: Rodada[] }
 
 const ENDERECO = '/api/dashboard/programacao/agente';
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
@@ -72,6 +72,15 @@ export const ProgramacaoAgente: React.FC<{ aoMudar: () => void }> = ({ aoMudar }
             <span className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 ease-out ${agente?.ligado ? 'translate-x-5' : ''}`} />
           </button>
         </div>
+        {agente?.resultado && !agente.rodando && (
+          <p role="status" className="mt-3 rounded-xl bg-[#f3f2ef] px-3 py-2 text-xs font-semibold">{agente.resultado}</p>
+        )}
+        {Boolean(agente?.semanasGravadas?.length) && (
+          <p className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Semanas gravadas pelo PCP, onde o agente não encaixa nada: <b>{agente!.semanasGravadas!.map(dia).join(', ')}</b> (data da segunda-feira).</span>
+          </p>
+        )}
         <p className="mt-3 border-t border-black/[0.06] pt-3 text-xs text-[#66635d]">
           Depois de cada atualização do Nomus ele escolhe o dia dos pedidos que esperam vaga, pensando em prazo, capacidade, rota e cor.
           Só preenche vaga: não muda quem já está programado, não mexe em semana gravada, não usa dia que já foi para o corte e não passa da capacidade.
