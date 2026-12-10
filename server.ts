@@ -10,7 +10,7 @@ import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
 import { forcarAtualizacaoDoKanban, getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
-import { andamentoDaPergunta, descartarSemana, estadoDoAssistente, perguntarAoAssistente, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
+import { andamentoDaPergunta, comandarAgente, lerAgente, descartarSemana, estadoDoAssistente, perguntarAoAssistente, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
 import { gerarPdfProgramacao } from './pdfProgramacao';
 import { andamentoPorPedido, comStatusDaFabrica } from './src/utils/andamentoPedidos';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
@@ -1065,6 +1065,14 @@ Contexto da GFERRO:
   app.get('/api/dashboard/programacao/assistente', doAssistente(() => estadoDoAssistente()));
   app.post('/api/dashboard/programacao/assistente', doAssistente((req) => perguntarAoAssistente(req.body?.mensagens)));
   app.get('/api/dashboard/programacao/assistente/:id', doAssistente(async (req) => andamentoDaPergunta(String(req.params.id))));
+
+  // Programação PCP > Agente IA: situação e histórico do agente autônomo; quem liga, desliga ou roda fica registrado.
+  app.get('/api/dashboard/programacao/agente', doAssistente(() => lerAgente()));
+  app.post('/api/dashboard/programacao/agente', doAssistente(async (req) => {
+    const sessao = await obterSessao(req);
+    if (!sessao) throw Object.assign(new Error('Não autenticado.'), { status: 401 });
+    return comandarAgente(req.body?.acao, sessao.nome || nomePorEmail(sessao.email));
+  }));
 
   // Edições da programação (semana gravada e regras): exigem o mesmo módulo; quem alterou fica registrado.
   const editarProgramacao = (acao: (req: express.Request, quem: string) => Promise<unknown>) => async (req: express.Request, res: express.Response) => {

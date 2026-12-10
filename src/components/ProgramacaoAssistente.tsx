@@ -29,7 +29,7 @@ const negrito = (texto: string) => texto.split(/\*\*(.+?)\*\*/g).map((t, i) => (
 const celulas = (linha: string) => linha.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
 
 /** Texto da IA (parágrafos, listas, tabelas e negrito) como elementos, sem HTML solto. */
-function Resposta({ texto }: { texto: string }) {
+export function Resposta({ texto }: { texto: string }) {
   const blocos: React.ReactNode[] = [];
   const linhas = texto.split('\n');
   for (let i = 0; i < linhas.length; ) {

@@ -59,6 +59,13 @@ export function andamentoDaPergunta(id: string): Promise<any> {
   return chamarServico(`/api/assistente/pergunta/${id}`);
 }
 
+// Agente autônomo (o Grok escolhe o dia dos pedidos que esperam vaga): situação, histórico e liga/desliga.
+export const lerAgente = (): Promise<any> => chamarServico('/api/programacao/agente');
+export function comandarAgente(acao: unknown, por: string): Promise<any> {
+  if (acao !== 'ligar' && acao !== 'desligar' && acao !== 'rodar') throw Object.assign(new Error('Ação inválida.'), { status: 400 });
+  return chamarServico('/api/programacao/agente', { acao, por });
+}
+
 export async function lerProgramacaoDoMes(mes: string): Promise<ProgramacaoDoMes> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw Object.assign(new Error('Mês inválido.'), { status: 400 });
   return chamarServico(`/api/programacao?mes=${mes}`);
