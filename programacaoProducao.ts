@@ -31,6 +31,8 @@ async function chamarServico(caminho: string, corpo?: unknown): Promise<any> {
   if (resposta.status === 400) throw Object.assign(new Error(dados?.erro || 'Pedido inválido.'), { status: 400 });
   if (resposta.status === 401) throw Object.assign(new Error('A senha entre a intranet e o serviço de pedidos (PEDIDOS_PCP_TOKEN) não confere.'), { status: 502 });
   if (resposta.status === 409) throw Object.assign(new Error(dados?.erro || 'Já há uma atualização em andamento.'), { status: 409 });
+  // 404 com mensagem própria (ex.: pergunta ao assistente que se perdeu) passa como veio; o 404 genérico é serviço desatualizado.
+  if (resposta.status === 404 && dados?.erro && dados.erro !== 'Não encontrado.') throw Object.assign(new Error(dados.erro), { status: 404 });
   if (resposta.status === 404 || resposta.status === 405) throw Object.assign(new Error('O serviço de pedidos (PCP) ainda não tem esta função: implante a versão nova dele.'), { status: 502 });
   if (!resposta.ok || !dados) throw Object.assign(new Error(dados?.erro || `O serviço de pedidos (PCP) respondeu ${resposta.status}.`), { status: 502 });
   return dados;
@@ -47,6 +49,15 @@ export async function iniciarAtualizacaoDoNomus(): Promise<void> {
 
 /** Andamento da atualização: { rodando, etapa, aviso, ultimaBoa: { finalizadoEm }, ... }. */
 export const lerAtualizacaoDoNomus = (): Promise<any> => chamarServico('/api/atualizacao');
+
+// Assistente de IA (Grok) do serviço, usado como agente de PCP na tela. A resposta leva até alguns minutos: o envio
+// devolve um número na hora e a tela pergunta o andamento.
+export const estadoDoAssistente = (): Promise<any> => chamarServico('/api/assistente/estado');
+export const perguntarAoAssistente = (mensagens: unknown): Promise<{ id: string }> => chamarServico('/api/assistente', { mensagens });
+export function andamentoDaPergunta(id: string): Promise<any> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw Object.assign(new Error('Pergunta inválida.'), { status: 400 });
+  return chamarServico(`/api/assistente/pergunta/${id}`);
+}
 
 export async function lerProgramacaoDoMes(mes: string): Promise<ProgramacaoDoMes> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw Object.assign(new Error('Mês inválido.'), { status: 400 });

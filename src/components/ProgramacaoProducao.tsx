@@ -34,6 +34,7 @@ import { ProgramacaoResumo } from './ProgramacaoResumo';
 import { ProgramacaoIncluirPedido } from './ProgramacaoIncluirPedido';
 import { ProgramacaoRegras } from './ProgramacaoRegras';
 import { ProgramacaoVisaoGeral } from './ProgramacaoVisaoGeral';
+import { ProgramacaoAssistente } from './ProgramacaoAssistente';
 
 // Dashboard > Programação: a proposta de programação de produção do agente de PCP, calculada pelo serviço de pedidos
 // (nomus-local) com a carteira do Nomus e as regras da GFERRO (encher a capacidade de cada dia, 30% antigos × 70% novos,
@@ -1155,6 +1156,8 @@ export const ProgramacaoProducao: React.FC = () => {
           {!ocupado && <button type="button" onClick={() => setRecado(null)} aria-label="Fechar aviso"><X className="h-4 w-4" /></button>}
         </div>
       )}
+
+      <ProgramacaoAssistente contexto={aba === 'programacao' && semana && dia ? `semana que começa em ${semana.inicio}, dia ${dia.dia}` : `mês ${mes}`} />
 
       {verRegras && dados && (
         <ProgramacaoRegras regras={dados.regras} padrao={dados.regrasPadrao} aoFechar={() => setVerRegras(false)} aoGravar={salvarRegras} />

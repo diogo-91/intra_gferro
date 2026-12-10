@@ -10,7 +10,7 @@ import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
 import { forcarAtualizacaoDoKanban, getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
-import { descartarSemana, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
+import { andamentoDaPergunta, descartarSemana, estadoDoAssistente, perguntarAoAssistente, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
 import { gerarPdfProgramacao } from './pdfProgramacao';
 import { andamentoPorPedido, comStatusDaFabrica } from './src/utils/andamentoPedidos';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
@@ -1052,6 +1052,19 @@ Contexto da GFERRO:
       res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível gerar o relatório.' });
     }
   });
+
+  // Programação PCP > Assistente: o Grok consulta e simula a programação (não grava nada; ver o serviço nomus-local).
+  const doAssistente = (acao: (req: express.Request) => Promise<unknown>) => async (req: express.Request, res: express.Response) => {
+    try {
+      res.json(await acao(req));
+    } catch (error: any) {
+      console.error('Erro no assistente da programação:', error?.message ?? error);
+      res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível falar com o assistente.' });
+    }
+  };
+  app.get('/api/dashboard/programacao/assistente', doAssistente(() => estadoDoAssistente()));
+  app.post('/api/dashboard/programacao/assistente', doAssistente((req) => perguntarAoAssistente(req.body?.mensagens)));
+  app.get('/api/dashboard/programacao/assistente/:id', doAssistente(async (req) => andamentoDaPergunta(String(req.params.id))));
 
   // Edições da programação (semana gravada e regras): exigem o mesmo módulo; quem alterou fica registrado.
   const editarProgramacao = (acao: (req: express.Request, quem: string) => Promise<unknown>) => async (req: express.Request, res: express.Response) => {
