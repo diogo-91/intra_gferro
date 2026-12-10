@@ -12,7 +12,7 @@ import { forcarAtualizacaoDoKanban, getKanbanProducao, getRelatorioProducao, get
 import { lerPainelEstoque } from './estoque';
 import { descartarSemana, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
 import { gerarPdfProgramacao } from './pdfProgramacao';
-import { andamentoPorPedido } from './src/utils/andamentoPedidos';
+import { andamentoPorPedido, comStatusDaFabrica } from './src/utils/andamentoPedidos';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
 import { gerarPdfResumoVendas } from './pdfResumoVendas';
 import { gerarPdfRelatorioFinanceiro } from './pdfRelatorioFinanceiro';
@@ -35,7 +35,7 @@ import { ErroAtualizacaoGeral, estadoDaAtualizacaoGeral, iniciarAtualizacaoGeral
 import { numeroDoCodigoPedido } from './nomus';
 import { atualizarPermissoesUsuario, cadastrarUsuario, listarUsuarios, redefinirSenhaUsuario, removerUsuario } from './usuarios';
 import { atualizarContaProgramacao, criarContaProgramacao, definirAutorizacaoContaNomus, montarLinhasPeriodo, montarLinhasProgramacao, removerContaProgramacao, validarPeriodo } from './programacaoContas';
-import { montarLinhasPedidosLoja, type RespostaPedidosLoja } from './src/pedidosLoja';
+import { montarLinhasPedidosLoja, type PedidoLojaLinha, type RespostaPedidosLoja } from './src/pedidosLoja';
 import { anexarPrazoGferro } from './prazoGferro';
 import { agruparSaidas } from './src/saidasFinanceiras';
 import { iniciarAtualizacaoPedidosAbertos, montarRespostaPedidosAbertos } from './pedidosAbertos';
@@ -670,6 +670,17 @@ Contexto da GFERRO:
     }
   });
 
+  // Status de produção e logística das linhas da loja. Vai junto da própria relação, então quem só tem Vendas vê
+  // apenas o status dos pedidos que já pode ver. Se o Apontamento não responder, a relação sai sem o status.
+  const comStatusDeProducao = async (linhas: PedidoLojaLinha[]) => {
+    try {
+      return { statusFabrica: true, pedidos: comStatusDaFabrica(linhas, andamentoPorPedido(await getKanbanProducao(true))) };
+    } catch (error: any) {
+      console.error('Status de produção indisponível para os pedidos da loja:', error?.message ?? error);
+      return { statusFabrica: false, pedidos: linhas };
+    }
+  };
+
   // Relação de pedidos da loja com a situação de prazo (atrasado, vence em breve...).
   app.get('/api/vendas/lojas/:lojaId/pedidos', async (req, res) => {
     try {
@@ -693,7 +704,7 @@ Contexto da GFERRO:
         atualizadoEm,
         ...(fechamentoOficial ? { fechamentoOficial } : {}),
         ...(carregando ? { carregando } : {}),
-        pedidos: await anexarPrazoGferro(montarLinhasPedidosLoja(pedidos)),
+        ...await comStatusDeProducao(await anexarPrazoGferro(montarLinhasPedidosLoja(pedidos))),
       };
       res.json(resposta);
     } catch (error: any) {
@@ -722,7 +733,7 @@ Contexto da GFERRO:
         atualizadoEm,
         ...(fechamentoOficial ? { fechamentoOficial } : {}),
         ...(carregando ? { carregando } : {}),
-        pedidos: await anexarPrazoGferro(montarLinhasPedidosLoja(pedidos.map((p) => ({ ...p, loja: (p.loja && nomesDasLojas.get(p.loja)) || 'Sem loja' })))),
+        ...await comStatusDeProducao(await anexarPrazoGferro(montarLinhasPedidosLoja(pedidos.map((p) => ({ ...p, loja: (p.loja && nomesDasLojas.get(p.loja)) || 'Sem loja' }))))),
       };
       res.json(resposta);
     } catch (error: any) {

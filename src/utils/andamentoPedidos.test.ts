@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { CardProducao, KanbanProducao } from '../types';
-import { andamentoPorPedido } from './andamentoPedidos';
+import { andamentoPorPedido, comStatusDaFabrica } from './andamentoPedidos';
 
 const ordem = (pedido: string, coluna: string, status: CardProducao['status'] = 'AGUARDANDO', etapasConcluidas = 0): CardProducao =>
   ({ idOrdem: 1, nomeOrdem: 'OS', pedido, coluna, status, etapasConcluidas, totalEtapas: 4, tempoGravadoMs: 0 });
@@ -58,4 +58,13 @@ test('bolinhas: setor de várias ordens só fica ok quando todas terminam', () =
     [comRoteiro('PD 00052', [['CORTE/FORRO', ''], ['EXPEDIÇÃO', '']])],
   ));
   assert.deepEqual(r[52].porSetor, { corte: 'ok', expedicao: 'andamento', corteForro: 'nao' });
+});
+
+test('a relação da loja recebe as bolinhas pelo número do pedido e avisa quem não tem ordem', () => {
+  const linhas = [{ codigo: 'PD 02029' }, { codigo: 'PD 09999' }];
+  const [comOrdem, semOrdem] = comStatusDaFabrica(linhas, { 2029: { situacao: 'produzindo', setores: ['COLAGEM'], porSetor: { corte: 'ok', colagem: 'andamento' } } });
+  assert.deepEqual(comOrdem.porSetor, { corte: 'ok', colagem: 'andamento' });
+  assert.equal(comOrdem.semOrdem, undefined);
+  assert.equal(semOrdem.semOrdem, true);
+  assert.equal(semOrdem.porSetor, undefined);
 });

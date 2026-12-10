@@ -1,30 +1,10 @@
 import React, { useEffect, useRef } from 'react';
-import { AlertTriangle, Check, Layers, ListChecks, Wallet, Weight } from 'lucide-react';
-import { dataBr, diaCurto, moeda, nomeDoDia, num, type ProgramacaoDoMes, type SetorId } from '../programacaoProducao';
-import type { AndamentoDoPedido, Bolinha } from '../utils/andamentoPedidos';
+import { AlertTriangle, Layers, ListChecks, Wallet, Weight } from 'lucide-react';
+import { dataBr, diaCurto, moeda, nomeDoDia, num, type ProgramacaoDoMes } from '../programacaoProducao';
+import type { AndamentoDoPedido } from '../utils/andamentoPedidos';
+import { BOLINHAS, COLUNAS_DE_STATUS as COLUNAS, LegendaDasBolinhas, Ponto } from './StatusSetores';
 
 // Dashboard > Programação Status: a lista de cada dia com uma bolinha por setor, para ver onde cada pedido está.
-
-const COLUNAS: { id: SetorId; nome: string }[] = [
-  { id: 'corte', nome: 'Corte' },
-  { id: 'corteForro', nome: 'Forro' },
-  { id: 'pintura', nome: 'Pintura' },
-  { id: 'colagem', nome: 'Colagem' },
-  { id: 'expedicao', nome: 'Exp.' },
-  { id: 'logistica', nome: 'Log.' },
-];
-
-const BOLINHAS: Record<Bolinha, { nome: string; classe: string }> = {
-  ok: { nome: 'Feito', classe: 'bg-[#16a34a] text-white' },
-  andamento: { nome: 'Em processo', classe: 'bg-[#facc15] ring-1 ring-inset ring-[#ca8a04]' },
-  nao: { nome: 'Não começou', classe: 'bg-[#d9d8d3] ring-1 ring-inset ring-[#bdbbb4]' },
-};
-
-const Ponto: React.FC<{ bolinha: Bolinha; rotulo: string }> = ({ bolinha, rotulo }) => (
-  <span role="img" aria-label={rotulo} title={rotulo} className={`inline-flex h-4 w-4 items-center justify-center rounded-full align-middle [print-color-adjust:exact] ${BOLINHAS[bolinha].classe}`}>
-    {bolinha === 'ok' && <Check className="h-3 w-3" strokeWidth={4} aria-hidden="true" />}
-  </span>
-);
 
 interface Props {
   dados: ProgramacaoDoMes;
@@ -86,12 +66,7 @@ export const ProgramacaoStatus: React.FC<Props> = ({ dados, semanaSel, diaSel, a
       <section className="overflow-hidden rounded-2xl bg-white ring-1 ring-black/[0.07] shadow-[0_1px_2px_rgba(20,20,20,0.05)]">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
           <h2 className="text-sm font-bold">Produção e logística de {nomeDoDia(dia.dia).toLowerCase()}, {dataBr(dia.dia)} <span className="font-medium text-[#66635d]">· carga em {diaCurto(dia.carrega)}</span></h2>
-          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-            {(Object.keys(BOLINHAS) as Bolinha[]).map((b) => (
-              <li key={b} className="flex items-center gap-1.5"><Ponto bolinha={b} rotulo={BOLINHAS[b].nome} /> {BOLINHAS[b].nome}</li>
-            ))}
-            <li className="text-[#66635d]">– não passa pelo setor</li>
-          </ul>
+          <LegendaDasBolinhas />
         </div>
 
         <div className="overflow-x-auto">

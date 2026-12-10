@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Loader2, Pac
 import { DIAS_ALERTA_PRAZO, type PedidoLojaLinha, type RespostaPedidosLoja, type SituacaoPrazo } from '../pedidosLoja';
 import { formatDataIsoParaBr } from '../utils/format';
 import { ChipAndamentoParcial } from './ChipAndamentoParcial';
+import { BOLINHAS, COLUNAS_DE_STATUS, LegendaDasBolinhas, Ponto } from './StatusSetores';
 
 interface PedidosLojaProps {
   /** Id da loja; null lista os pedidos de todas as lojas, com a coluna Loja. */
@@ -293,9 +294,18 @@ const PedidosLojaConteudo: React.FC<PedidosLojaProps> = ({ lojaId, lojaNome, rot
         </div>
       )}
 
+      {resposta?.statusFabrica === false && (
+        <div role="status" className="flex gap-2 p-3 rounded-xl bg-yellow-50 border border-yellow-200 text-xs text-yellow-900">
+          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          Sem contato com o Apontamento: o status de produção não está disponível agora.
+        </div>
+      )}
+
+      {!consultandoNomus && pedidos.length > 0 && <LegendaDasBolinhas />}
+
       <div className="rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1200px] text-sm">
+          <table className="w-full min-w-[1360px] text-sm">
             <thead className="bg-neutral-50 border-b border-neutral-200">
               <tr>
                 {colunas.map(({ campo, titulo, alinhar }) => {
@@ -304,9 +314,10 @@ const PedidosLojaConteudo: React.FC<PedidosLojaProps> = ({ lojaId, lojaNome, rot
                   return (
                     <th
                       key={campo}
+                      rowSpan={2}
                       scope="col"
                       aria-sort={ativa ? (ordenacao.direcao === 'asc' ? 'ascending' : 'descending') : 'none'}
-                      className={`px-5 py-4 font-extrabold text-neutral-900 ${alinhar === 'right' ? 'text-right' : 'text-left'}`}
+                      className={`px-3 py-3 font-extrabold text-neutral-900 first:pl-5 ${alinhar === 'right' ? 'text-right' : 'text-left'}`}
                     >
                       <button type="button" onClick={() => alternarOrdenacao(campo)} className={`flex items-center gap-2 hover:text-yellow-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-500 rounded ${alinhar === 'right' ? 'ml-auto' : ''}`}>
                         {titulo}
@@ -315,38 +326,52 @@ const PedidosLojaConteudo: React.FC<PedidosLojaProps> = ({ lojaId, lojaNome, rot
                     </th>
                   );
                 })}
-                <th scope="col" className="text-left px-5 py-4 font-extrabold text-neutral-900">Etapa</th>
+                <th rowSpan={2} scope="col" className="text-left px-3 py-3 font-extrabold text-neutral-900">Etapa</th>
+                <th colSpan={COLUNAS_DE_STATUS.length} scope="colgroup" className="border-l border-neutral-200 bg-yellow-400 px-2 py-1.5 text-center text-xs font-extrabold text-neutral-900">Status de produção e logística</th>
+              </tr>
+              <tr>
+                {COLUNAS_DE_STATUS.map((c, i) => <th key={c.id} scope="col" className={`w-[58px] px-1 py-1.5 text-center text-xs font-bold text-neutral-600 ${i === 0 ? 'border-l border-neutral-200' : ''}`}>{c.nome}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
               {consultandoNomus ? (
-                <tr><td colSpan={lojaId === null ? 9 : 8} className="px-5 py-12 text-center text-neutral-500"><Loader2 className="w-5 h-5 animate-spin inline-block mr-2 text-yellow-600" aria-hidden="true" />Consultando os pedidos no Nomus... (na primeira vez do período pode levar alguns minutos)</td></tr>
+                <tr><td colSpan={(lojaId === null ? 9 : 8) + COLUNAS_DE_STATUS.length} className="px-5 py-12 text-center text-neutral-500"><Loader2 className="w-5 h-5 animate-spin inline-block mr-2 text-yellow-600" aria-hidden="true" />Consultando os pedidos no Nomus... (na primeira vez do período pode levar alguns minutos)</td></tr>
               ) : visiveis.length === 0 ? (
-                <tr><td colSpan={lojaId === null ? 9 : 8} className="px-5 py-12 text-center text-neutral-500">{pedidos.length === 0 ? 'Nenhum pedido encontrado nesse período.' : 'Nenhum pedido encontrado para esse filtro.'}</td></tr>
+                <tr><td colSpan={(lojaId === null ? 9 : 8) + COLUNAS_DE_STATUS.length} className="px-5 py-12 text-center text-neutral-500">{pedidos.length === 0 ? 'Nenhum pedido encontrado nesse período.' : 'Nenhum pedido encontrado para esse filtro.'}</td></tr>
               ) : visiveis.map((pedido) => {
                 const estilo = ESTILO[pedido.situacao];
                 return (
                   <tr key={pedido.id} className="hover:bg-neutral-50/60">
-                    <td className={`px-5 py-3.5 whitespace-nowrap font-bold text-neutral-900 border-l-4 ${estilo.borda}`}>{pedido.codigo}<div><ChipAndamentoParcial andamento={pedido.andamentoParcial} /></div></td>
-                    {lojaId === null && <td className="px-5 py-3.5 text-neutral-700 whitespace-nowrap">{pedido.loja ?? '—'}</td>}
-                    <td className="px-5 py-3.5 text-neutral-700">{pedido.vendedor}</td>
-                    <td className="px-5 py-3.5 whitespace-nowrap tabular-nums text-neutral-700">{pedido.dataEmissao ? formatDataIsoParaBr(pedido.dataEmissao) : '—'}</td>
-                    <td className="px-5 py-3.5 whitespace-nowrap tabular-nums text-neutral-700">{pedido.prazo ? formatDataIsoParaBr(pedido.prazo) : '—'}</td>
-                    <td className="px-5 py-3.5 whitespace-nowrap tabular-nums text-neutral-700">
+                    <td className={`pl-5 pr-3 py-3.5 whitespace-nowrap font-bold text-neutral-900 border-l-4 ${estilo.borda}`}>{pedido.codigo}<div><ChipAndamentoParcial andamento={pedido.andamentoParcial} /></div></td>
+                    {lojaId === null && <td className="px-3 py-3.5 text-neutral-700 whitespace-nowrap">{pedido.loja ?? '—'}</td>}
+                    <td className="px-3 py-3.5 text-neutral-700">{pedido.vendedor}</td>
+                    <td className="px-3 py-3.5 whitespace-nowrap tabular-nums text-neutral-700">{pedido.dataEmissao ? formatDataIsoParaBr(pedido.dataEmissao) : '—'}</td>
+                    <td className="px-3 py-3.5 whitespace-nowrap tabular-nums text-neutral-700">{pedido.prazo ? formatDataIsoParaBr(pedido.prazo) : '—'}</td>
+                    <td className="px-3 py-3.5 whitespace-nowrap tabular-nums text-neutral-700">
                       {pedido.prazoGferro
                         ? formatDataIsoParaBr(pedido.prazoGferro)
                         : pedido.prazoGferroPendente
                           ? <span className="text-neutral-400" title="Consultando o PCP...">Consultando...</span>
                           : '—'}
                     </td>
-                    <td className="px-5 py-3.5 text-right whitespace-nowrap tabular-nums text-neutral-900">{formatarValor(pedido.valorTotal)}</td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-3 py-3.5 text-right whitespace-nowrap tabular-nums text-neutral-900">{formatarValor(pedido.valorTotal)}</td>
+                    <td className="px-3 py-3.5">
                       <span className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold ${estilo.selo}`}>
                         <span className={`w-2.5 h-2.5 rounded-full ${estilo.ponto}`} aria-hidden="true" />
                         {textoSituacao(pedido)}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 text-neutral-600 whitespace-nowrap">{pedido.etapa}</td>
+                    <td className="px-3 py-3.5 text-neutral-600 whitespace-nowrap">{pedido.etapa}</td>
+                    {pedido.semOrdem ? (
+                      <td colSpan={COLUNAS_DE_STATUS.length} className="border-l border-neutral-100 px-2 py-3.5 text-center text-xs text-neutral-400">sem ordem de produção</td>
+                    ) : COLUNAS_DE_STATUS.map((c, i) => {
+                      const bolinha = pedido.porSetor?.[c.id];
+                      return (
+                        <td key={c.id} className={`px-1 py-3.5 text-center ${i === 0 ? 'border-l border-neutral-100' : ''}`}>
+                          {bolinha ? <Ponto bolinha={bolinha} rotulo={`${c.nome}: ${BOLINHAS[bolinha].nome.toLowerCase()}`} /> : <span className="text-neutral-300">–</span>}
+                        </td>
+                      );
+                    })}
                   </tr>
                 );
               })}

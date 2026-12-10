@@ -60,3 +60,11 @@ export function andamentoPorPedido(quadro: KanbanProducao): Record<number, Andam
   }
   return pedidos;
 }
+
+/** Cola em cada linha da loja as bolinhas do pedido; sem ordem no Apontamento, a linha avisa em vez de parecer parada. */
+export function comStatusDaFabrica<T extends { codigo: string }>(linhas: T[], andamentos: Record<number, AndamentoDoPedido>): (T & { porSetor?: AndamentoDoPedido['porSetor']; semOrdem?: boolean })[] {
+  return linhas.map((linha) => {
+    const andamento = andamentos[Number(/\d+/.exec(linha.codigo)?.[0])];
+    return andamento ? { ...linha, porSetor: andamento.porSetor } : { ...linha, semOrdem: true };
+  });
+}

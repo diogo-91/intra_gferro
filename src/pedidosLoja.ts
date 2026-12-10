@@ -6,6 +6,7 @@ export type SituacaoPrazo = 'atrasado' | 'vence-em-breve' | 'no-prazo' | 'conclu
 
 // Um pedido "vence em breve" quando faltam até esta quantidade de dias para a entrega.
 import { andamentoParcialDoPedido, type AndamentoParcialDoPedido } from './data/andamentoParcialPedidos';
+import type { AndamentoDoPedido } from './utils/andamentoPedidos';
 
 export const DIAS_ALERTA_PRAZO = 3;
 
@@ -23,6 +24,8 @@ export interface PedidoLojaLinha {
   prazoGferro?: string | null; // aaaa-mm-dd — prazo de entrega combinado no PCP (preenchido pelo servidor)
   prazoGferroPendente?: boolean; // true enquanto o PCP ainda não respondeu para este pedido
   andamentoParcial?: AndamentoParcialDoPedido; // parte já produzida e entregue (lançamento manual); o resto segue em aberto
+  porSetor?: AndamentoDoPedido['porSetor']; // bolinha de cada setor, pelo Apontamento (preenchido pelo servidor)
+  semOrdem?: boolean; // o pedido não tem ordem de produção no Apontamento
 }
 
 export interface RespostaPedidosLoja {
@@ -30,6 +33,7 @@ export interface RespostaPedidosLoja {
   atualizadoEm: string; // ISO
   fechamentoOficial?: boolean; // período fechado à mão: não há pedidos individuais
   carregando?: boolean; // o servidor ainda está lendo o período no Nomus (primeira vez): pergunte de novo em instantes
+  statusFabrica?: boolean; // false = o Apontamento não respondeu e as colunas de status ficam vazias
   pedidos: PedidoLojaLinha[];
 }
 
