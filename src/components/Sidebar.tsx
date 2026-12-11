@@ -31,7 +31,8 @@ import {
   Network,
   HandCoins,
   Map as MapIcon,
-  CalendarRange
+  CalendarRange,
+  Wrench
 } from 'lucide-react';
 import { TabType, Department } from '../types';
 import type { ModuloId } from '../modulos';
@@ -105,6 +106,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'dashboard-programacao', label: 'Programação PCP', icon: CalendarRange },
         { id: 'dashboard-estoque', label: 'Estoque', icon: Warehouse },
         { id: 'dashboard-organograma', label: 'Organograma', icon: Network },
+        { id: 'dashboard-ordem-servico', label: 'Ordem de Serviço', icon: Wrench },
         { id: 'gestao', label: 'Gestão', icon: Target },
       ],
     },

@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { montarTexto, sugerirTinta, type ItemOS, type MaterialOS } from './src/ordemServico';
+import { consultarPedido, criarOrdens, listarRegistros } from './ordemServico';
+
+const tinta = (codigo: string, descricao: string): MaterialOS => ({ codigo, descricao, unidade: 'KG', porUnidade: 0.2 });
+const TINTAS = [
+  tinta('0549', 'TINTA PRETO FOSCO - RAL - 9005 = PFN 001'),
+  tinta('0550', 'TINTA PRETO BRILHANTE - PPS 20901- RAL - 9005 = PBN 001'),
+  tinta('0542', 'TINTA BRANCA BRILHANTE LISO RAL9003 PBS10068 - M2'),
+  tinta('0543', 'TINTA CERÂMICA MARROM BRILHANTE - PMS 10004 - RAL  8023 = PBM 011'),
+];
+
+test('sugere a tinta pelo texto do pedido, e não adivinha quando há dúvida', () => {
+  assert.deepEqual(sugerirTinta('6 X 3,50 PRETO FOSCO 2 LADOS', TINTAS), { codigo: '0549', lados: 2 });
+  assert.deepEqual(sugerirTinta('PINTURA EXTERNA BRANCO', TINTAS), { codigo: '0542', lados: 1 });
+  assert.deepEqual(sugerirTinta('50x 9000\n2 faces brancas', TINTAS), { codigo: '0542', lados: 2 });
+  assert.deepEqual(sugerirTinta('PINTURA BRANCA', TINTAS, 'TELHA SIMPLES - DUAS FACES PINTADAS'), { codigo: '0542', lados: 2 });
+  assert.equal(sugerirTinta('PINTURA PRETA', TINTAS), null); // fosco ou brilhante?
+  assert.equal(sugerirTinta('BANCO INTERNO E PRETO FOSCO EXTERNO\nBRANCO', TINTAS), null); // duas cores
+  assert.equal(sugerirTinta('MEDIDA 5 X 6,40', TINTAS), null);
+});
+
+test('texto da ordem: pedido, cliente, a receber e material por quantidade', () => {
+  const item = { medidas: '6 X 3,50 PRETO FOSCO 2 LADOS', entrega: '17/11/2026', quantidade: '21', materiais: [{ codigo: '0615', descricao: 'COLA PARA TELHA', unidade: 'UNID', porUnidade: 0.2 }], opcoes: TINTAS } as ItemOS;
+  const texto = montarTexto({ codigo: 'PD 02138', cliente: 'CLIENTE X', cidade: 'Sorocaba - SP', aReceber: 2679 }, item, [{ codigo: '0549', lados: 2 }]);
+  assert.equal(texto, [
+    '6 X 3,50 PRETO FOSCO 2 LADOS', '', 'PEDIDO: PD 02138', 'CLIENTE: CLIENTE X', 'CIDADE: Sorocaba - SP', 'ENTREGA: 17/11/2026', 'A RECEBER: R$ 2.679,00',
+    '', 'MATERIAL:', 'COLA PARA TELHA: 4,2 UNID', 'TINTA PRETO FOSCO - RAL - 9005 = PFN 001: 8,4 KG',
+  ].join('\r\n'));
+});
+
+test('busca o pedido, cria uma vez, registra e não repete sem confirmação', async () => {
+  const enviadas: any[] = [];
+  let falhar = 0;
+  const nomus = createServer((req, res) => {
+    const url = new URL(req.url!, 'http://x');
+    const q = url.searchParams.get('query') ?? '';
+    const responder = (status: number, corpo: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(corpo)); };
+    if (req.method === 'POST' && url.pathname === '/ordens') {
+      let corpo = '';
+      req.on('data', (p) => (corpo += p));
+      req.on('end', () => {
+        if (falhar) return responder(falhar, { descricao: 'falhou' });
+        enviadas.push(JSON.parse(corpo));
+        responder(200, { id: 9000 + enviadas.length, nome: `${enviadas.at(-1).nome} - 001` });
+      });
+      return;
+    }
+    if (url.pathname === '/pedidos') return responder(200, [{ id: 2182, idEmpresa: 3, codigoPedido: 'PD 02138', idPessoaCliente: 7, valorTotal: '2.679,00', itensPedido: [
+      { id: 4458, idProduto: 152, item: '00010', quantidade: '21', dataEntrega: '17/11/2026 00:00:00', informacoesAdicionaisProduto: '6 X 3,50 PRETO FOSCO 2 LADOS' },
+      { id: 4459, idProduto: 800, item: '00020', quantidade: '10', dataEntrega: '17/11/2026 00:00:00' },
+    ] }]);
+    if (url.pathname === '/pessoas/7') return responder(200, { nome: 'CLIENTE X', municipio: 'Sorocaba', uf: 'SP' });
+    if (url.pathname === '/contasReceber' || url.pathname === '/ordens') return responder(200, []);
+    if (url.pathname.startsWith('/produtos/')) return responder(200, { descricao: `PRODUTO ${url.pathname.split('/')[2]}`, siglaUnidadeMedida: 'M2' });
+    if (url.pathname === '/roteirosProduto') return responder(200, q === 'produto.id==152' ? [{ id: 526, ativo: true }] : []);
+    if (url.pathname === '/componentesListaMateriais') return responder(200, q === 'produtoPai.id=152' ? [
+      { qtdeNecessaria: '0,2', listaMateriais: { id: 251, padrao: true, qtdeBase: '1' }, produtoComponente: { id: 617, codigo: '0615', descricao: 'COLA PARA TELHA' } },
+      { qtdeNecessaria: '0,2', opcional: true, listaMateriais: { id: 251, padrao: true, qtdeBase: '1' }, produtoComponente: { id: 551, codigo: '0549', descricao: 'TINTA PRETO FOSCO' } },
+    ] : []);
+    responder(404, {});
+  });
+  await new Promise<void>((r) => nomus.listen(0, r));
+  const pasta = mkdtempSync(path.join(tmpdir(), 'os-'));
+  process.env.NOMUS_BASE_URL = `http://127.0.0.1:${(nomus.address() as any).port}`;
+  process.env.NOMUS_API_KEY = 'teste';
+  process.env.ORDENS_SERVICO_ARQUIVO = path.join(pasta, 'ordens.json');
+  const quem = { nome: 'Teste', email: 'teste@x.test' };
+  try {
+    const pedido = await consultarPedido('2138');
+    assert.equal(pedido.aReceber, 2679);
+    assert.equal(pedido.itens[0].bloqueio, null);
+    assert.deepEqual(pedido.itens[0].opcoes.map((o) => o.codigo), ['0549']);
+    assert.match(pedido.itens[1].bloqueio!, /sem roteiro/);
+
+    await assert.rejects(criarOrdens({ numero: 2138, itens: [{ idItem: 4459, texto: 'x' }] }, quem), /roteiro/);
+    const [criada] = await criarOrdens({ numero: 'PD 02138', itens: [{ idItem: 4458, texto: 'linha 1\nlinha 2' }] }, quem);
+    assert.equal(criada.status, 'criada');
+    assert.equal(criada.idOrdem, 9001);
+    assert.equal(enviadas[0].informacoesAdicionaisProduto, 'linha 1\r\nlinha 2');
+    assert.deepEqual([enviadas[0].idRoteiroProducao, enviadas[0].idListaMateriais, enviadas[0].quantidade, enviadas[0].dataEntrega], [526, 251, '21', '17/11/2026']);
+
+    await assert.rejects(criarOrdens({ numero: 2138, itens: [{ idItem: 4458, texto: 'x' }] }, quem), /já tem ordem/);
+    falhar = 400;
+    assert.equal((await criarOrdens({ numero: 2138, itens: [{ idItem: 4458, texto: 'x' }], repetir: true }, quem))[0].status, 'erro');
+    falhar = 500;
+    assert.equal((await criarOrdens({ numero: 2138, itens: [{ idItem: 4458, texto: 'x' }], repetir: true }, quem))[0].status, 'incerta');
+    assert.equal(enviadas.length, 1);
+    assert.deepEqual((await listarRegistros()).map((r) => r.status), ['incerta', 'erro', 'criada']);
+    assert.match((await consultarPedido('2138')).itens[0].jaCriadas.join(), /nº 9001/);
+  } finally {
+    nomus.close();
+    rmSync(pasta, { recursive: true, force: true });
+  }
+});

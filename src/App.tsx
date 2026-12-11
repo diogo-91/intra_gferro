@@ -42,6 +42,7 @@ import { Producao } from './components/Producao';
 import { EstoqueDashboard } from './components/EstoqueDashboard';
 import { OrganogramaFabrica } from './components/OrganogramaFabrica';
 import { ProgramacaoProducao } from './components/ProgramacaoProducao';
+import { OrdemServico } from './components/OrdemServico';
 import { AIAssistantModal } from './components/AIAssistantModal';
 import { NovoComunicadoModal } from './components/NovoComunicadoModal';
 import { NovoChamadoModal } from './components/NovoChamadoModal';
@@ -318,6 +319,7 @@ export default function App() {
           {activeTab === 'producao' && <Producao />}
           {activeTab === 'dashboard-estoque' && <EstoqueDashboard />}
           {activeTab === 'dashboard-programacao' && <ProgramacaoProducao />}
+          {activeTab === 'dashboard-ordem-servico' && <OrdemServico />}
           {activeTab === 'dashboard-organograma' && <OrganogramaFabrica />}
 
           {activeTab === 'pedidos' && <GestaoPedidos />}

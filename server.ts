@@ -53,6 +53,7 @@ import { enviarMensagemChat, listarMensagensChat, PASTA_ANEXOS_CHAT, type Mensag
 import { atualizarPedidoGestao, listarPedidosGestao } from './pedidosGestao';
 import { gravarOrganograma, lerOrganograma, restaurarOrganograma } from './organograma';
 import { gerarPdfOrganograma } from './pdfOrganograma';
+import { consultarPedido, criarOrdens, ErroOrdemServico, listarRegistros } from './ordemServico';
 
 type SessaoAutenticada = NonNullable<Awaited<ReturnType<typeof obterSessao>>>;
 
@@ -1091,6 +1092,24 @@ Contexto da GFERRO:
   app.post('/api/dashboard/programacao/transferir', editarProgramacao((req, quem) => transferirPedido(req.body?.numero, req.body?.de, req.body?.para, quem)));
   app.put('/api/dashboard/programacao/regras', editarProgramacao((req, quem) => gravarRegras(req.body?.regras, quem)));
   app.delete('/api/dashboard/programacao/regras', editarProgramacao(() => restaurarRegras()));
+
+  // Dashboard > Ordem de Serviço: busca o pedido, cria a ordem no Nomus e guarda o registro (ver ordemServico.ts).
+  const rotaDeOrdem = (acao: (req: express.Request) => Promise<unknown>) => async (req: express.Request, res: express.Response) => {
+    try {
+      res.json(await acao(req));
+    } catch (error: any) {
+      console.error('Erro na ordem de serviço:', error?.message ?? error);
+      const conhecido = error instanceof ErroOrdemServico;
+      res.status(conhecido ? error.status : 500).json({ error: conhecido ? error.message : 'Não foi possível concluir. Veja o registro antes de tentar de novo.' });
+    }
+  };
+  app.get('/api/dashboard/ordem-servico/pedido/:numero', rotaDeOrdem((req) => consultarPedido(req.params.numero)));
+  app.get('/api/dashboard/ordem-servico/registros', rotaDeOrdem(async () => ({ registros: await listarRegistros() })));
+  app.post('/api/dashboard/ordem-servico', rotaDeOrdem(async (req) => {
+    const sessao = await obterSessao(req);
+    if (!sessao) throw new ErroOrdemServico('Não autenticado.', 401);
+    return { registros: await criarOrdens(req.body, { nome: sessao.nome || nomePorEmail(sessao.email), email: sessao.email }) };
+  }));
 
   app.get('/api/dashboard/estoque', async (req, res) => {
     try {
