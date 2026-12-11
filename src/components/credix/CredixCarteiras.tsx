@@ -1,0 +1,227 @@
+import React, { useRef, useState } from 'react';
+import { ArrowLeft, CheckCircle2, Clock, Plus, Upload, Wallet } from 'lucide-react';
+import { api, useCredix } from '../../credix/CredixContext';
+import { dataBr, dinheiro, plural, resumoDaCarteira, type Pedido } from '../../credix/dados';
+import { BarraDeProgresso, botao, campo, Cartao, Indicador, Modal, PilulaPago, rotulo, Titulo } from './ui';
+
+// Credix > Carteiras: grupos de pedidos. Ficam verdes quando todos os pedidos estão pagos.
+
+const POR_VEZ = 50;
+type Aberta = number | 'none' | null;
+
+const CartaoDaCarteira: React.FC<{ nome: string; pedidos: Pedido[]; orfa?: boolean; aoAbrir: () => void }> = ({ nome, pedidos, orfa, aoAbrir }) => {
+  const r = resumoDaCarteira(pedidos);
+  const verde = r.quitada && !orfa; // "Pedidos sem carteira" não é uma carteira de verdade: nunca fica verde
+  return (
+    <button type="button" onClick={aoAbrir} aria-label={`Abrir ${nome}`}
+      className={`rounded-2xl p-4 text-left ring-1 transition hover:-translate-y-0.5 hover:shadow-md ${verde ? 'bg-emerald-50 ring-emerald-200' : 'bg-white ring-black/[0.06]'}`}>
+      <div className="flex items-center justify-between">
+        <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${verde ? 'bg-emerald-500 text-white' : 'bg-[#f3f2ef]'}`}>{verde ? <CheckCircle2 className="h-5 w-5" /> : <Wallet className="h-5 w-5" />}</span>
+        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${verde ? 'bg-emerald-100 text-emerald-700' : 'bg-[#f3f2ef] text-[#66635d]'}`}>
+          {orfa ? 'Organizar' : r.count ? (r.quitada ? '100% paga' : `${r.pct}% paga`) : 'Sem pedidos'}
+        </span>
+      </div>
+      <h3 className="mt-3 truncate text-sm font-bold">{nome}</h3>
+      <p className="text-[11px] text-[#66635d]">{r.count ? plural(r.count, 'pedido', 'pedidos') : 'Abra para subir uma planilha de pedidos'}</p>
+      <div className="my-3"><BarraDeProgresso pct={r.pct} verde={verde} /></div>
+      <dl className="grid grid-cols-3 gap-2 text-[11px]">
+        {[['Total', r.total], ['Pago', r.pago], ['Em aberto', r.emAberto]].map(([t, v]) => (
+          <div key={t as string}><dt className="text-[#9a978f]">{t as string}</dt><dd className="font-bold tabular-nums">{dinheiro(v as number)}</dd></div>
+        ))}
+      </dl>
+    </button>
+  );
+};
+
+const NomeDaCarteiraModal: React.FC<{ editando: { id: number; name: string } | null; aoFechar: () => void; aoCriar: (id: number) => void }> = ({ editando, aoFechar, aoCriar }) => {
+  const c = useCredix();
+  const [nome, setNome] = useState(editando?.name ?? '');
+  const [arquivo, setArquivo] = useState<File | null>(null);
+  const seletor = useRef<HTMLInputElement>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const salvar = c.tentar(async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nome.trim()) return;
+    setOcupado(true);
+    try {
+      if (editando) {
+        await api.put(`/wallets/${editando.id}`, { name: nome.trim() });
+        await c.recarregarCarteiras();
+        aoFechar();
+        c.aviso('Carteira renomeada');
+        return;
+      }
+      const w = await api.post<{ id: number; name: string }>('/wallets', { name: nome.trim() });
+      await c.recarregarCarteiras();
+      aoCriar(w.id);
+      c.aviso(`Carteira "${w.name}" criada`);
+      if (arquivo) await c.importarPlanilha(arquivo, w.id); // sobe os pedidos direto para esta carteira
+    } finally { setOcupado(false); }
+  });
+  return (
+    <Modal titulo={editando ? 'Renomear carteira' : 'Nova carteira'} aoFechar={aoFechar} largura="max-w-md">
+      <form onSubmit={(e) => void salvar(e)} className="space-y-3">
+        <label className={rotulo}>Nome da carteira<input autoFocus required maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} className={campo} placeholder="Ex.: Carteira Varejo Abril" /></label>
+        {!editando && (
+          <div className="rounded-xl border border-dashed border-black/15 p-3 text-xs">
+            <p className="text-[#66635d]">{arquivo ? `Arquivo: ${arquivo.name}` : 'Planilha .xlsx ou .csv. Você também pode subir depois, dentro da carteira.'}</p>
+            <button type="button" className={`${botao.suave} mt-2`} onClick={() => seletor.current?.click()}><Upload className="h-3.5 w-3.5" aria-hidden="true" /> Escolher planilha</button>
+            <input ref={seletor} type="file" accept=".xlsx,.csv" hidden onChange={(e) => setArquivo(e.target.files?.[0] ?? null)} />
+          </div>
+        )}
+        <div className="flex justify-end gap-2">
+          <button type="button" className={botao.suave} onClick={aoFechar}>Cancelar</button>
+          <button type="submit" className={botao.primario} disabled={ocupado}>{editando ? 'Salvar' : 'Criar carteira'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+
+export const CredixCarteiras: React.FC = () => {
+  const c = useCredix();
+  const [aberta, setAberta] = useState<Aberta>(null);
+  const [visiveis, setVisiveis] = useState(POR_VEZ);
+  const [janela, setJanela] = useState<'nova' | { id: number; name: string } | null>(null);
+  const [destino, setDestino] = useState('');
+  const planilha = useRef<HTMLInputElement>(null);
+
+  const pedidosDe = (id: Aberta) => c.pedidos.filter((o) => (id === 'none' ? o.walletId == null : o.walletId === id));
+  const abrir = (id: Aberta) => { setAberta(id); setVisiveis(POR_VEZ); window.scrollTo({ top: 0 }); };
+
+  if (aberta === null) {
+    const linhas = c.carteiras.map((w) => ({ w, r: resumoDaCarteira(pedidosDe(w.id)) }));
+    const sem = resumoDaCarteira(pedidosDe('none'));
+    const quitadas = linhas.filter((l) => l.r.quitada).length;
+    const emAberto = linhas.reduce((s, l) => s + l.r.abertos.length, 0) + sem.abertos.length;
+    const valorAberto = linhas.reduce((s, l) => s + l.r.emAberto, 0) + sem.emAberto;
+    return (
+      <div className="space-y-4">
+        <Titulo titulo="Carteiras" descricao="Agrupe os pedidos e acompanhe quanto de cada carteira já foi pago."
+          acoes={<button type="button" className={botao.primario} onClick={() => setJanela('nova')}><Plus className="h-4 w-4" aria-hidden="true" /> Nova carteira</button>} />
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Indicador rotulo="Carteiras" valor={c.carteiras.length} tom="azul" icone={<Wallet className="h-5 w-5" />} legenda={c.carteiras.length ? 'cadastradas' : 'crie a primeira'} />
+          <Indicador rotulo="100% pagas" valor={quitadas} tom="verde" icone={<CheckCircle2 className="h-5 w-5" />} legenda={quitadas === 1 ? 'carteira quitada' : 'carteiras quitadas'} />
+          <Indicador rotulo="Em aberto" valor={dinheiro(valorAberto)} tom="ambar" icone={<Clock className="h-5 w-5" />} legenda={`${plural(emAberto, 'pedido', 'pedidos')} a pagar`} />
+        </div>
+        {linhas.length || sem.count ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {linhas.map(({ w }) => <CartaoDaCarteira key={w.id} nome={w.name} pedidos={pedidosDe(w.id)} aoAbrir={() => abrir(w.id)} />)}
+            {sem.count > 0 && <CartaoDaCarteira nome="Pedidos sem carteira" pedidos={pedidosDe('none')} orfa aoAbrir={() => abrir('none')} />}
+          </div>
+        ) : (
+          <p className="rounded-2xl bg-white p-8 text-center text-xs text-[#66635d] ring-1 ring-black/[0.06]">Nenhuma carteira ainda. Clique em <b>Nova carteira</b>, dê um nome e suba os pedidos.</p>
+        )}
+        {janela && <NomeDaCarteiraModal editando={janela === 'nova' ? null : janela} aoFechar={() => setJanela(null)} aoCriar={(id) => { setJanela(null); abrir(id); }} />}
+      </div>
+    );
+  }
+
+  const orfa = aberta === 'none';
+  const carteira = orfa ? { id: 0, name: 'Pedidos sem carteira' } : c.carteiras.find((w) => w.id === aberta);
+  if (!carteira) { setAberta(null); return null; }
+  const lista = pedidosDe(aberta);
+  const r = resumoDaCarteira(lista);
+
+  const pagar = c.tentar(async () => {
+    const abertos = lista.filter((o) => !o.paid);
+    if (!abertos.length) return;
+    c.setCarrinho(await api.post('/cart', { orderIds: abertos.map((o) => o.id) }));
+    c.aviso(`${plural(abertos.length, 'pedido adicionado', 'pedidos adicionados')} ao carrinho`);
+    c.setCarrinhoAberto(true); // abre o carrinho para finalizar o pagamento
+  });
+  const moverTodos = c.tentar(async () => {
+    const para = Number(destino);
+    if (!para) return c.aviso('Escolha a carteira de destino');
+    const res = await api.post<{ moved: number }>(`/wallets/${para}/assign`, { unassigned: true });
+    await c.recarregarPedidos();
+    abrir(para);
+    c.aviso(plural(res.moved, 'pedido movido', 'pedidos movidos'));
+  });
+  const excluir = c.tentar(async () => {
+    const n = lista.length;
+    if (!window.confirm(n ? `Excluir a carteira "${carteira.name}" e seus ${plural(n, 'pedido', 'pedidos')}? Essa ação não pode ser desfeita.` : `Excluir a carteira "${carteira.name}"?`)) return;
+    await api.del(`/wallets/${carteira.id}`);
+    setAberta(null);
+    await Promise.all([c.recarregarPedidos(), c.recarregarCarteiras(), c.recarregarCarrinho(), c.recarregarPagamentos()]);
+    c.aviso('Carteira excluída');
+  });
+  const subir = c.tentar(async (file: File | undefined) => {
+    if (planilha.current) planilha.current.value = '';
+    if (file) await c.importarPlanilha(file, carteira.id);
+  });
+
+  return (
+    <div className="space-y-4">
+      <button type="button" onClick={() => setAberta(null)} className="inline-flex items-center gap-1 text-xs font-bold underline"><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Voltar para carteiras</button>
+      <Titulo titulo={carteira.name} descricao={r.count ? `${plural(r.count, 'pedido', 'pedidos')} nesta carteira${r.quitada ? ' · 100% paga' : ''}` : 'Esta carteira ainda não tem pedidos. Suba uma planilha para começar.'}
+        acoes={orfa ? (
+          <>
+            <select value={destino} onChange={(e) => setDestino(e.target.value)} aria-label="Mover para a carteira" className={`${campo} !mt-0 !w-auto`}>
+              <option value="">Mover todos para a carteira…</option>
+              {c.carteiras.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </select>
+            <button type="button" className={botao.primario} disabled={!c.carteiras.length} onClick={() => void moverTodos()}>Mover</button>
+          </>
+        ) : (
+          <>
+            <button type="button" className={botao.escuro} onClick={() => planilha.current?.click()}><Upload className="h-4 w-4" aria-hidden="true" /> Subir pedidos (planilha)</button>
+            <button type="button" className={botao.suave} onClick={() => c.setPedidoNovo({ carteira: carteira.id })}><Plus className="h-4 w-4" aria-hidden="true" /> Novo pedido</button>
+            <input ref={planilha} type="file" accept=".xlsx,.csv" hidden onChange={(e) => void subir(e.target.files?.[0])} />
+          </>
+        )} />
+
+      <Cartao className={`p-5 ${r.quitada ? '!bg-emerald-50 ring-emerald-200' : ''}`}>
+        <div className="flex flex-wrap items-center gap-5">
+          <div className="text-center"><p className="text-3xl font-bold tabular-nums">{r.pct}%</p><p className="text-[11px] text-[#66635d]">paga</p></div>
+          <div className="min-w-[240px] flex-1 space-y-3">
+            <BarraDeProgresso pct={r.pct} verde={r.quitada} grande />
+            <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+              {[['Total', dinheiro(r.total)], ['Pago', dinheiro(r.pago)], ['Em aberto', dinheiro(r.emAberto)], ['Pedidos a pagar', String(r.abertos.length)]].map(([t, v]) => (
+                <div key={t}><dt className="text-[#9a978f]">{t}</dt><dd className="font-bold tabular-nums">{v}</dd></div>
+              ))}
+            </dl>
+          </div>
+          {r.quitada ? <span className="inline-flex items-center gap-1 font-bold text-emerald-700"><CheckCircle2 className="h-5 w-5" aria-hidden="true" /> Tudo pago</span>
+            : r.count > 0 && <button type="button" className={botao.primario} onClick={() => void pagar()}>Pagar pedidos em aberto · {plural(r.abertos.length, 'pedido', 'pedidos')} · {dinheiro(r.emAberto)}</button>}
+        </div>
+      </Cartao>
+
+      {r.count > 0 && (
+        <Cartao>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs tabular-nums">
+              <thead className="bg-[#141414] text-left text-white"><tr>{['Pedido', 'Cliente', 'Lançamento', 'Pagamento', 'Valor total', 'Valor líquido', 'Status', ''].map((t, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-bold">{t}</th>)}</tr></thead>
+              <tbody>
+                {lista.slice(0, visiveis).map((o) => (
+                  <tr key={o.id} className={`border-t border-black/[0.06] ${o.paid ? '' : 'bg-red-50/40'}`}>
+                    <td className="px-3 py-2.5 font-semibold">{o.name} <span className="font-normal text-[#9a978f]">#{o.id}</span></td>
+                    <td className="px-3 py-2.5">{c.nomeCliente(o.clientId) || '—'}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5">{dataBr(o.launch)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5">{dataBr(o.pay)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5">{dinheiro(o.total)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5">{dinheiro(o.net)}</td>
+                    <td className="px-3 py-2.5"><PilulaPago pago={o.paid} /></td>
+                    <td className="px-3 py-2.5 text-right"><button type="button" className={`${botao.suave} ${botao.pequeno}`} aria-label={`Mover ${o.name} para outra carteira`} onClick={() => c.setPedidoParaMover(o)}>Mover</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <footer className="flex items-center justify-between border-t border-black/[0.06] px-4 py-3 text-xs text-[#66635d]">
+            <span>Mostrando {Math.min(visiveis, lista.length)} de {lista.length} pedidos</span>
+            {visiveis < lista.length && <button type="button" className={`${botao.suave} ${botao.pequeno}`} onClick={() => setVisiveis((v) => v + POR_VEZ)}>Mostrar mais</button>}
+          </footer>
+        </Cartao>
+      )}
+
+      {!orfa && (
+        <div className="flex gap-4 text-xs">
+          <button type="button" className="font-bold underline" onClick={() => setJanela({ id: carteira.id, name: carteira.name })}>Renomear carteira</button>
+          <button type="button" className="font-bold text-red-700 underline" onClick={() => void excluir()}>Excluir carteira</button>
+        </div>
+      )}
+      {janela && janela !== 'nova' && <NomeDaCarteiraModal editando={janela} aoFechar={() => setJanela(null)} aoCriar={() => setJanela(null)} />}
+    </div>
+  );
+};

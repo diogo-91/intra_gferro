@@ -54,6 +54,7 @@ import { atualizarPedidoGestao, listarPedidosGestao } from './pedidosGestao';
 import { gravarOrganograma, lerOrganograma, restaurarOrganograma } from './organograma';
 import { gerarPdfOrganograma } from './pdfOrganograma';
 import { consultarPedido, criarOrdens, ErroOrdemServico, listarRegistros } from './ordemServico';
+import * as credix from './credix';
 
 type SessaoAutenticada = NonNullable<Awaited<ReturnType<typeof obterSessao>>>;
 
@@ -245,6 +246,16 @@ async function startServer() {
   app.post('/api/auth/login', loginHandler);
   app.post('/api/auth/logout', logoutHandler);
   app.get('/api/auth/me', meHandler);
+  // Aviso do Mercado Pago (Credix): rota pública, sem login. A assinatura é conferida e o status é sempre consultado na API deles.
+  app.post('/api/webhooks/mercadopago', async (req, res) => {
+    try {
+      await credix.receberAvisoMp(req.headers, req.body, req.query);
+      res.json({ ok: true });
+    } catch (error: any) {
+      if (!(error instanceof credix.ApiError)) console.error('Erro no aviso do Mercado Pago:', error?.message ?? error);
+      res.status(error instanceof credix.ApiError ? error.status : 500).json({ error: error instanceof credix.ApiError ? error.message : 'Erro ao processar o aviso.' });
+    }
+  });
   app.use('/api', exigirAutenticacao);
 
   app.get('/api/usuarios', exigirAdministrador, async (_req, res) => {
@@ -1110,6 +1121,48 @@ Contexto da GFERRO:
     if (!sessao) throw new ErroOrdemServico('Não autenticado.', 401);
     return { registros: await criarOrdens(req.body, { nome: sessao.nome || nomePorEmail(sessao.email), email: sessao.email }) };
   }));
+
+  // Dashboard > Credix: carteiras, clientes, pedidos, loja (PIX) e configurações (ver credix.ts).
+  const rotaCredix = (acao: (req: express.Request, usuario: credix.Usuario) => Promise<unknown>, sucesso = 200) => async (req: express.Request, res: express.Response) => {
+    try {
+      const sessao = await obterSessao(req);
+      if (!sessao) throw new credix.ApiError(401, 'Não autenticado.');
+      res.status(sucesso).json(await acao(req, { email: sessao.email, nome: sessao.nome || nomePorEmail(sessao.email) }));
+    } catch (error: any) {
+      const conhecido = error instanceof credix.ApiError;
+      if (!conhecido) console.error('Erro no Credix:', error?.message ?? error);
+      res.status(conhecido ? error.status : 500).json({ error: conhecido ? error.message : 'Não foi possível concluir a operação.' });
+    }
+  };
+  const idDe = (req: express.Request) => Number(req.params.id);
+  const C = '/api/dashboard/credix';
+  app.get(`${C}/clients`, rotaCredix(() => credix.listarClientes()));
+  app.post(`${C}/clients/find-or-create`, rotaCredix((req) => credix.acharOuCriarCliente(req.body)));
+  app.post(`${C}/clients`, rotaCredix((req) => credix.criarCliente(req.body), 201));
+  app.put(`${C}/clients/:id`, rotaCredix((req) => credix.alterarCliente(idDe(req), req.body)));
+  app.delete(`${C}/clients/:id`, rotaCredix((req) => credix.excluirCliente(idDe(req))));
+  app.get(`${C}/orders`, rotaCredix(() => credix.listarPedidos()));
+  app.post(`${C}/orders`, rotaCredix((req) => credix.criarPedidos(req.body), 201));
+  app.put(`${C}/orders/:id`, rotaCredix((req) => credix.alterarPedido(idDe(req), req.body)));
+  app.delete(`${C}/orders/:id`, rotaCredix((req) => credix.excluirPedido(idDe(req))));
+  app.get(`${C}/wallets`, rotaCredix(() => credix.listarCarteiras()));
+  app.post(`${C}/wallets`, rotaCredix((req) => credix.criarCarteira(req.body), 201));
+  app.put(`${C}/wallets/:id`, rotaCredix((req) => credix.renomearCarteira(idDe(req), req.body)));
+  app.delete(`${C}/wallets/:id`, rotaCredix((req) => credix.excluirCarteira(idDe(req))));
+  app.post(`${C}/wallets/:id/assign`, rotaCredix((req) => credix.moverParaCarteira(idDe(req), req.body)));
+  app.get(`${C}/cart`, rotaCredix(() => credix.verCarrinho()));
+  app.post(`${C}/cart`, rotaCredix((req) => credix.adicionarAoCarrinho(req.body)));
+  app.delete(`${C}/cart`, rotaCredix(() => credix.esvaziarCarrinho()));
+  app.delete(`${C}/cart/:id`, rotaCredix((req) => credix.tirarDoCarrinho(idDe(req))));
+  app.post(`${C}/checkout`, rotaCredix((_req, usuario) => credix.finalizarCompra(usuario), 201));
+  app.get(`${C}/store/config`, rotaCredix(async () => credix.configuracaoDaLoja()));
+  app.get(`${C}/payments`, rotaCredix((_req, usuario) => credix.listarPagamentos(usuario)));
+  app.get(`${C}/payments/:id`, rotaCredix((req, usuario) => credix.verPagamento(idDe(req), usuario)));
+  app.post(`${C}/payments/:id/cancel`, rotaCredix((req, usuario) => credix.cancelarPagamento(idDe(req), usuario)));
+  app.post(`${C}/payments/:id/simulate`, rotaCredix((req, usuario) => credix.simularPagamento(idDe(req), req.body?.result, usuario)));
+  app.get(`${C}/settings`, rotaCredix((_req, usuario) => credix.lerConfiguracao(usuario)));
+  app.put(`${C}/settings`, rotaCredix((req, usuario) => credix.gravarConfiguracao(req.body, usuario)));
+  app.delete(`${C}/settings`, rotaCredix((_req, usuario) => credix.restaurarConfiguracao(usuario)));
 
   app.get('/api/dashboard/estoque', async (req, res) => {
     try {

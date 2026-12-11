@@ -43,6 +43,7 @@ import { EstoqueDashboard } from './components/EstoqueDashboard';
 import { OrganogramaFabrica } from './components/OrganogramaFabrica';
 import { ProgramacaoProducao } from './components/ProgramacaoProducao';
 import { OrdemServico } from './components/OrdemServico';
+import { CredixApp } from './components/credix/CredixApp';
 import { AIAssistantModal } from './components/AIAssistantModal';
 import { NovoComunicadoModal } from './components/NovoComunicadoModal';
 import { NovoChamadoModal } from './components/NovoChamadoModal';
@@ -58,7 +59,7 @@ interface Sessao { email: string; nome?: string; administrador: boolean; modulos
 
 // "Programação" e "Saídas" são telas do Financeiro: usam a permissão desse módulo.
 // "Pedidos problemáticos" e "Pedidos combinados" são telas do Dashboard de Pedidos: usam a permissão desse módulo.
-const moduloDaAba = (aba: TabType) => (aba === 'programacao' || aba === 'saidas' || aba === 'financeiro-eps' || aba === 'financeiro-comissoes' ? 'financeiro' : aba === 'pedidos-problematicos' || aba === 'pedidos-combinados' || aba === 'pedidos-formato-2' || aba === 'pedidos-em-aberto-pcp' ? 'dashboard-pedidos' : aba) as ModuloId;
+const moduloDaAba = (aba: TabType) => (aba === 'programacao' || aba === 'saidas' || aba === 'financeiro-eps' || aba === 'financeiro-comissoes' ? 'financeiro' : aba === 'pedidos-problematicos' || aba === 'pedidos-combinados' || aba === 'pedidos-formato-2' || aba === 'pedidos-em-aberto-pcp' ? 'dashboard-pedidos' : aba.startsWith('credix-') ? 'dashboard-credix' : aba) as ModuloId;
 
 export default function App() {
   // Autenticação — verifica o cookie de sessão (ver auth.ts) antes de
@@ -320,6 +321,7 @@ export default function App() {
           {activeTab === 'dashboard-estoque' && <EstoqueDashboard />}
           {activeTab === 'dashboard-programacao' && <ProgramacaoProducao />}
           {activeTab === 'dashboard-ordem-servico' && <OrdemServico />}
+          {(activeTab === 'dashboard-credix' || activeTab.startsWith('credix-')) && <CredixApp aba={activeTab} irPara={setActiveTab} />}
           {activeTab === 'dashboard-organograma' && <OrganogramaFabrica />}
 
           {activeTab === 'pedidos' && <GestaoPedidos />}

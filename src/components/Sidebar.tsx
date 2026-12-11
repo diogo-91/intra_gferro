@@ -32,7 +32,10 @@ import {
   HandCoins,
   Map as MapIcon,
   CalendarRange,
-  Wrench
+  Wrench,
+  CreditCard,
+  ShoppingCart,
+  Settings
 } from 'lucide-react';
 import { TabType, Department } from '../types';
 import type { ModuloId } from '../modulos';
@@ -81,7 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   // "Programação" e "Saídas" são telas do Financeiro: usam a permissão desse módulo.
   // "Pedidos problemáticos" é uma tela do Dashboard de Pedidos: usa a permissão desse módulo.
-  const permitido = (id: TabType) => administrador || modulos.includes((id === 'programacao' || id === 'saidas' || id === 'financeiro-eps' || id === 'financeiro-comissoes' ? 'financeiro' : id === 'pedidos-problematicos' || id === 'pedidos-combinados' || id === 'pedidos-formato-2' || id === 'pedidos-em-aberto-pcp' ? 'dashboard-pedidos' : id) as ModuloId);
+  const permitido = (id: TabType) => administrador || modulos.includes((id === 'programacao' || id === 'saidas' || id === 'financeiro-eps' || id === 'financeiro-comissoes' ? 'financeiro' : id === 'pedidos-problematicos' || id === 'pedidos-combinados' || id === 'pedidos-formato-2' || id === 'pedidos-em-aberto-pcp' ? 'dashboard-pedidos' : id.startsWith('credix-') ? 'dashboard-credix' : id) as ModuloId);
   const navItems: NavEntry[] = [
     { id: 'informativos', label: 'Informativos Internos', icon: Megaphone },
     { id: 'comunicados', label: 'Comunicados & Feed', icon: Newspaper },
@@ -107,6 +110,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'dashboard-estoque', label: 'Estoque', icon: Warehouse },
         { id: 'dashboard-organograma', label: 'Organograma', icon: Network },
         { id: 'dashboard-ordem-servico', label: 'Ordem de Serviço', icon: Wrench },
+        { id: 'dashboard-credix', label: 'Credix', icon: CreditCard, subitens: [
+          { id: 'credix-pedidos', label: 'Pedidos', icon: ClipboardList }, { id: 'credix-loja', label: 'Loja', icon: ShoppingCart },
+          { id: 'credix-carteiras', label: 'Carteiras', icon: Wallet }, { id: 'credix-clientes', label: 'Clientes', icon: Users },
+          { id: 'credix-relatorios', label: 'Relatórios', icon: BarChart3 }, { id: 'credix-configuracoes', label: 'Configurações', icon: Settings },
+        ] },
         { id: 'gestao', label: 'Gestão', icon: Target },
       ],
     },

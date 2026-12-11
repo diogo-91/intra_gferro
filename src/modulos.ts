@@ -35,6 +35,7 @@ export const MODULOS = [
   { id: 'dashboard-estoque', nome: 'Dashboard — Estoque (almoxarifado)' },
   { id: 'dashboard-programacao', nome: 'Dashboard — Programação PCP' },
   { id: 'dashboard-organograma', nome: 'Dashboard — Organograma da fábrica' },
+  { id: 'dashboard-credix', nome: 'Dashboard — Credix (carteiras, clientes e loja com PIX)' },
   { id: 'dashboard-ordem-servico', nome: 'Dashboard — Ordem de Serviço (cria ordens no Nomus)' },
   { id: 'pedidos', nome: 'Gestão de Pedidos' },
   { id: 'gestao', nome: 'Dashboard de Gestão' },
