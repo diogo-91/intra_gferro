@@ -2,7 +2,7 @@
 
 export interface Cliente { id: number; name: string; email: string; doc: string; phone: string; city: string; active: boolean; since: string }
 export interface Carteira { id: number; name: string; createdAt: string }
-export interface Pedido { id: number; name: string; clientId: number | null; walletId: number | null; launch: string; pay: string; total: number; net: number; paid: boolean }
+export interface Pedido { id: number; name: string; clientId: number | null; walletId: number | null; launch: string; pay: string; total: number; net: number; paid: boolean; produced?: boolean }
 export interface ItemPagamento { orderId: number | null; name: string; amount: number }
 export type StatusPagamento = 'pending' | 'approved' | 'rejected' | 'cancelled';
 export interface Pagamento {

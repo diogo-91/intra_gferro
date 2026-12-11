@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Ban, CheckCircle2, CircleOff, Clock, Factory, Package, Plus, Trash2, Truck, Upload, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Ban, CheckCircle2, CircleOff, Clock, Factory, Package, PackageCheck, Plus, Trash2, Truck, Upload, Wallet } from 'lucide-react';
 import { api, useCredix } from '../../credix/CredixContext';
 import { dataBr, dinheiro, hojeLocal, plural, resumoDaCarteira, type Pedido } from '../../credix/dados';
 import type { AndamentoDoPedido } from '../../utils/andamentoPedidos';
@@ -17,6 +17,7 @@ const numeroDoPedido = (o: Pedido) => Number(/\d+/.exec(o.name)?.[0]) || 0;
 
 const faseDoPedido = (o: Pedido, producao: Producao | null, cancelados: Set<number>): { fase: Fase; andamento?: AndamentoDoPedido } => {
   if (cancelados.has(numeroDoPedido(o))) return { fase: 'cancelado' };
+  if (o.produced) return { fase: 'expedicao' }; // marcado à mão: foi feito e entregue, mesmo sem apontamento
   if (!producao || !producao.disponivel) return { fase: 'carregando' };
   const numero = numeroDoPedido(o);
   const andamento = numero ? producao.pedidos[numero] : undefined;
@@ -188,6 +189,11 @@ export const CredixCarteiras: React.FC = () => {
     await Promise.all([c.recarregarPedidos(), c.recarregarCarteiras(), c.recarregarCarrinho(), c.recarregarPagamentos()]);
     c.aviso('Carteira excluída');
   });
+  const alternarProduzido = c.tentar(async (o: Pedido) => {
+    await api.put(`/orders/${o.id}`, { produced: !o.produced });
+    await c.recarregarPedidos();
+    c.aviso(!o.produced ? `Pedido ${o.name} marcado como produzido e entregue` : `Pedido ${o.name} voltou a seguir o Apontamento`);
+  });
   const excluirPedido = c.tentar(async (o: Pedido) => {
     if (!window.confirm(`Excluir o pedido ${o.name} (${dinheiro(o.total)}) desta carteira? Essa ação não pode ser desfeita.`)) return;
     await api.del(`/orders/${o.id}`);
@@ -282,6 +288,7 @@ export const CredixCarteiras: React.FC = () => {
                     {(() => {
                       const numero = Number(/\d+/.exec(o.name)?.[0]);
                       const andamento = numero ? producao?.pedidos[numero] : undefined;
+                      if (o.produced) return COLUNAS_DE_STATUS.map((s, i) => <td key={s.id} className={`px-1 py-2.5 text-center ${i === 0 ? 'border-l border-black/[0.06]' : ''}`}><Ponto bolinha="ok" rotulo={`${s.nome}: feito (marcado como produzido e entregue)`} /></td>);
                       if (!producao) return <td colSpan={COLUNAS_DE_STATUS.length} className="border-l border-black/[0.06] px-2 py-2.5 text-center text-[#9a978f]">carregando…</td>;
                       if (!andamento) return <td colSpan={COLUNAS_DE_STATUS.length} className="border-l border-black/[0.06] px-2 py-2.5 text-center text-[#9a978f]">{producao.disponivel ? 'sem ordem de produção' : 'Apontamento indisponível'}</td>;
                       return COLUNAS_DE_STATUS.map((s, i) => {
@@ -290,6 +297,7 @@ export const CredixCarteiras: React.FC = () => {
                       });
                     })()}
                     <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                      <button type="button" className={`${botao.suave} ${botao.pequeno} mr-1.5 ${o.produced ? '!bg-emerald-600 !text-white' : ''}`} aria-pressed={Boolean(o.produced)} aria-label={`${o.produced ? 'Desmarcar' : 'Marcar'} o pedido ${o.name} como produzido e entregue`} title={o.produced ? 'Marcado como produzido e entregue (clique para desfazer)' : 'Marcar como produzido e entregue (não apontado no Nomus)'} onClick={() => void alternarProduzido(o)}><PackageCheck className="h-3.5 w-3.5" aria-hidden="true" /></button>
                       <button type="button" className={`${botao.suave} ${botao.pequeno}`} aria-label={`Mover ${o.name} para outra carteira`} onClick={() => c.setPedidoParaMover(o)}>Mover</button>
                       <button type="button" className={`${botao.suave} ${botao.pequeno} ml-1.5 !text-red-700`} aria-label={`Excluir o pedido ${o.name}`} title="Excluir pedido" onClick={() => void excluirPedido(o)}><Trash2 className="h-3.5 w-3.5" aria-hidden="true" /></button>
                     </td>
@@ -302,7 +310,7 @@ export const CredixCarteiras: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] px-4 py-2.5">
             <LegendaDasBolinhas />
             <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#66635d]">
-              {[['bg-yellow-200', 'Em andamento'], ['bg-emerald-200', 'Já na expedição'], ['bg-red-200', 'Sem nenhum processo'], ['bg-neutral-300', 'Cancelado (valor fora das contas)']].map(([cor, t]) => <li key={t} className="flex items-center gap-1.5"><i className={`h-3 w-5 rounded ${cor}`} /> {t}</li>)}
+              {[['bg-yellow-200', 'Em andamento'], ['bg-emerald-200', 'Já na expedição ou marcado como produzido'], ['bg-red-200', 'Sem nenhum processo'], ['bg-neutral-300', 'Cancelado (valor fora das contas)']].map(([cor, t]) => <li key={t} className="flex items-center gap-1.5"><i className={`h-3 w-5 rounded ${cor}`} /> {t}</li>)}
             </ul>
           </div>
           <footer className="flex items-center justify-between border-t border-black/[0.06] px-4 py-3 text-xs text-[#66635d]">

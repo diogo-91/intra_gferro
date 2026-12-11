@@ -125,3 +125,13 @@ test('Mercado Pago: cria o PIX, confere valor no aviso e valida a assinatura', a
     rmSync(pasta, { recursive: true, force: true });
   }
 });
+
+test('pedido pode ser marcado como produzido e entregue à mão', async () => {
+  reiniciar();
+  await c.criarPedidos(pedido({ name: '2124' }));
+  const [p] = await c.listarPedidos();
+  assert.equal(p.produced, false);
+  assert.equal((await c.alterarPedido(p.id, { produced: true })).produced, true);
+  assert.equal((await c.alterarPedido(p.id, { paid: true })).produced, true); // outra alteração não desmarca
+  assert.equal((await c.alterarPedido(p.id, { produced: false })).produced, false);
+});

@@ -18,7 +18,7 @@ export interface Usuario { email: string; nome: string }
 
 interface Cliente { id: number; name: string; email: string; doc: string; phone: string; city: string; active: boolean; since: string }
 interface Carteira { id: number; name: string; createdAt: string }
-interface Pedido { id: number; name: string; clientId: number | null; walletId: number | null; launch: string; pay: string; totalCents: number; netCents: number; paid: boolean }
+interface Pedido { id: number; name: string; clientId: number | null; walletId: number | null; launch: string; pay: string; totalCents: number; netCents: number; paid: boolean; produced?: boolean }
 interface ItemDePagamento { orderId: number | null; name: string; amountCents: number }
 interface Pagamento {
   id: number; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; totalCents: number; provider: string; providerRef: string | null;
@@ -115,7 +115,7 @@ function centavos(v: unknown, campo: string): number {
 }
 const inteiro = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : Number.isInteger(Number(v)) && v !== '' && v != null ? Number(v) : NaN);
 
-const saidaPedido = (p: Pedido) => ({ id: p.id, name: p.name, clientId: p.clientId, walletId: p.walletId, launch: p.launch, pay: p.pay, total: p.totalCents / 100, net: p.netCents / 100, paid: p.paid });
+const saidaPedido = (p: Pedido) => ({ id: p.id, name: p.name, clientId: p.clientId, walletId: p.walletId, launch: p.launch, pay: p.pay, total: p.totalCents / 100, net: p.netCents / 100, paid: p.paid, produced: Boolean(p.produced) });
 const saidaPagamento = (p: Pagamento) => ({
   id: p.id, status: p.status, total: p.totalCents / 100, provider: p.provider, createdAt: p.createdAt, paidAt: p.paidAt,
   pix: p.pixCode || p.pixQr ? { code: p.pixCode, qrBase64: p.pixQr, expiresAt: p.expiresAt } : null,
@@ -201,6 +201,8 @@ function pedidoDe(e: Estado, b: any, parcial: boolean): Partial<Pedido> {
   if (!parcial || 'total' in b) out.totalCents = centavos(b.total, 'valor total');
   if (!parcial || 'net' in b) out.netCents = centavos(b.net, 'valor líquido');
   if (!parcial || 'paid' in b) out.paid = Boolean(b.paid);
+  // Produzido e entregue sem apontamento no Nomus: marcado à mão na carteira.
+  if ('produced' in b) out.produced = Boolean(b.produced);
   return out;
 }
 
