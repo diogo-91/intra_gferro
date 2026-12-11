@@ -1136,6 +1136,12 @@ Contexto da GFERRO:
   };
   const idDe = (req: express.Request) => Number(req.params.id);
   const C = '/api/dashboard/credix';
+  // Status de produção por pedido (as bolinhas Corte/Forro/Pintura/Colagem/Exp./Log.), pelo quadro do Apontamento.
+  // Se o Apontamento não responder, a carteira continua abrindo, só sem as bolinhas.
+  app.get(`${C}/producao`, rotaCredix(async () => {
+    try { return { disponivel: true, pedidos: andamentoPorPedido(await getKanbanProducao(true)) }; }
+    catch (error: any) { console.error('Credix: Apontamento indisponível:', error?.message ?? error); return { disponivel: false, pedidos: {} }; }
+  }));
   app.get(`${C}/clients`, rotaCredix(() => credix.listarClientes()));
   app.post(`${C}/clients/find-or-create`, rotaCredix((req) => credix.acharOuCriarCliente(req.body)));
   app.post(`${C}/clients`, rotaCredix((req) => credix.criarCliente(req.body), 201));

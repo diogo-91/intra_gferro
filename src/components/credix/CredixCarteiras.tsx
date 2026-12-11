@@ -1,7 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Clock, Plus, Upload, Wallet } from 'lucide-react';
 import { api, useCredix } from '../../credix/CredixContext';
 import { dataBr, dinheiro, plural, resumoDaCarteira, type Pedido } from '../../credix/dados';
+import type { AndamentoDoPedido } from '../../utils/andamentoPedidos';
+import { BOLINHAS, COLUNAS_DE_STATUS, LegendaDasBolinhas, Ponto } from '../StatusSetores';
 import { BarraDeProgresso, botao, campo, Cartao, Indicador, Modal, PilulaPago, rotulo, Titulo } from './ui';
 
 // Credix > Carteiras: grupos de pedidos. Ficam verdes quando todos os pedidos estão pagos.
@@ -82,6 +84,14 @@ export const CredixCarteiras: React.FC = () => {
   const c = useCredix();
   const [aberta, setAberta] = useState<Aberta>(null);
   const [visiveis, setVisiveis] = useState(POR_VEZ);
+  // Status de produção de cada pedido (vem do Apontamento). Só busca quando uma carteira é aberta.
+  const [producao, setProducao] = useState<{ disponivel: boolean; pedidos: Record<number, AndamentoDoPedido> } | null>(null);
+  useEffect(() => {
+    if (aberta === null) return;
+    let ativo = true;
+    api.get<{ disponivel: boolean; pedidos: Record<number, AndamentoDoPedido> }>('/producao').then((r) => { if (ativo) setProducao(r); }).catch(() => { if (ativo) setProducao({ disponivel: false, pedidos: {} }); });
+    return () => { ativo = false; };
+  }, [aberta]);
   const [janela, setJanela] = useState<'nova' | { id: number; name: string } | null>(null);
   const [destino, setDestino] = useState('');
   const planilha = useRef<HTMLInputElement>(null);
@@ -191,7 +201,14 @@ export const CredixCarteiras: React.FC = () => {
         <Cartao>
           <div className="overflow-x-auto">
             <table className="w-full text-xs tabular-nums">
-              <thead className="bg-[#141414] text-left text-white"><tr>{['Pedido', 'Cliente', 'Lançamento', 'Pagamento', 'Valor total', 'Valor líquido', 'Status', ''].map((t, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-bold">{t}</th>)}</tr></thead>
+              <thead className="bg-[#141414] text-left text-white">
+                <tr>
+                  {['Pedido', 'Cliente', 'Lançamento', 'Pagamento', 'Valor total', 'Valor líquido', 'Status'].map((t, i) => <th key={i} rowSpan={2} className="whitespace-nowrap px-3 py-2 font-bold">{t}</th>)}
+                  <th colSpan={COLUNAS_DE_STATUS.length} scope="colgroup" className="whitespace-nowrap border-l border-black bg-yellow-400 px-2 py-1.5 text-center font-extrabold text-neutral-900">Status de produção e logística</th>
+                  <th rowSpan={2} aria-label="Ações" />
+                </tr>
+                <tr>{COLUNAS_DE_STATUS.map((s, i) => <th key={s.id} scope="col" className={`w-[58px] px-1 py-1.5 text-center font-bold ${i === 0 ? 'border-l border-white/20' : ''}`}>{s.nome}</th>)}</tr>
+              </thead>
               <tbody>
                 {lista.slice(0, visiveis).map((o) => (
                   <tr key={o.id} className={`border-t border-black/[0.06] ${o.paid ? '' : 'bg-red-50/40'}`}>
@@ -202,12 +219,23 @@ export const CredixCarteiras: React.FC = () => {
                     <td className="whitespace-nowrap px-3 py-2.5">{dinheiro(o.total)}</td>
                     <td className="whitespace-nowrap px-3 py-2.5">{dinheiro(o.net)}</td>
                     <td className="px-3 py-2.5"><PilulaPago pago={o.paid} /></td>
+                    {(() => {
+                      const numero = Number(/\d+/.exec(o.name)?.[0]);
+                      const andamento = numero ? producao?.pedidos[numero] : undefined;
+                      if (!producao) return <td colSpan={COLUNAS_DE_STATUS.length} className="border-l border-black/[0.06] px-2 py-2.5 text-center text-[#9a978f]">carregando…</td>;
+                      if (!andamento) return <td colSpan={COLUNAS_DE_STATUS.length} className="border-l border-black/[0.06] px-2 py-2.5 text-center text-[#9a978f]">{producao.disponivel ? 'sem ordem de produção' : 'Apontamento indisponível'}</td>;
+                      return COLUNAS_DE_STATUS.map((s, i) => {
+                        const bolinha = andamento.porSetor?.[s.id];
+                        return <td key={s.id} className={`px-1 py-2.5 text-center ${i === 0 ? 'border-l border-black/[0.06]' : ''}`}>{bolinha ? <Ponto bolinha={bolinha} rotulo={`${s.nome}: ${BOLINHAS[bolinha].nome.toLowerCase()}`} /> : <span className="text-[#c8c6bf]">–</span>}</td>;
+                      });
+                    })()}
                     <td className="px-3 py-2.5 text-right"><button type="button" className={`${botao.suave} ${botao.pequeno}`} aria-label={`Mover ${o.name} para outra carteira`} onClick={() => c.setPedidoParaMover(o)}>Mover</button></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <div className="border-t border-black/[0.06] px-4 py-2.5"><LegendaDasBolinhas /></div>
           <footer className="flex items-center justify-between border-t border-black/[0.06] px-4 py-3 text-xs text-[#66635d]">
             <span>Mostrando {Math.min(visiveis, lista.length)} de {lista.length} pedidos</span>
             {visiveis < lista.length && <button type="button" className={`${botao.suave} ${botao.pequeno}`} onClick={() => setVisiveis((v) => v + POR_VEZ)}>Mostrar mais</button>}
