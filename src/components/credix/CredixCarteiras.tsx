@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Clock, Plus, Upload, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, CircleOff, Clock, Factory, Package, Plus, Trash2, Truck, Upload, Wallet } from 'lucide-react';
 import { api, useCredix } from '../../credix/CredixContext';
-import { dataBr, dinheiro, plural, resumoDaCarteira, type Pedido } from '../../credix/dados';
+import { dataBr, dinheiro, hojeLocal, plural, resumoDaCarteira, type Pedido } from '../../credix/dados';
 import type { AndamentoDoPedido } from '../../utils/andamentoPedidos';
 import { BOLINHAS, COLUNAS_DE_STATUS, LegendaDasBolinhas, Ponto } from '../StatusSetores';
 import { BarraDeProgresso, botao, campo, Cartao, Indicador, Modal, PilulaPago, rotulo, Titulo } from './ui';
@@ -9,6 +9,23 @@ import { BarraDeProgresso, botao, campo, Cartao, Indicador, Modal, PilulaPago, r
 // Credix > Carteiras: grupos de pedidos. Ficam verdes quando todos os pedidos estão pagos.
 
 const POR_VEZ = 50;
+
+type Producao = { disponivel: boolean; pedidos: Record<number, AndamentoDoPedido> };
+/** Onde o pedido está na fábrica: define a cor da linha. `semOrdem` e `parado` ficam vermelhos; `carregando` fica sem cor. */
+type Fase = 'expedicao' | 'andamento' | 'parado' | 'semOrdem' | 'carregando';
+
+const faseDoPedido = (o: Pedido, producao: Producao | null): { fase: Fase; andamento?: AndamentoDoPedido } => {
+  if (!producao || !producao.disponivel) return { fase: 'carregando' };
+  const numero = Number(/\d+/.exec(o.name)?.[0]);
+  const andamento = numero ? producao.pedidos[numero] : undefined;
+  if (!andamento) return { fase: 'semOrdem' };
+  // pronto = já chegou na expedição (ou além); produzindo = começou e ainda não chegou; parado = nenhum setor começou.
+  return { fase: andamento.situacao === 'pronto' ? 'expedicao' : andamento.situacao === 'produzindo' ? 'andamento' : 'parado', andamento };
+};
+const COR_DA_LINHA: Record<Fase, string> = {
+  expedicao: 'bg-emerald-100 hover:bg-emerald-200/70', andamento: 'bg-yellow-100 hover:bg-yellow-200/70',
+  parado: 'bg-red-100 hover:bg-red-200/70', semOrdem: 'bg-red-100 hover:bg-red-200/70', carregando: '',
+};
 type Aberta = number | 'none' | null;
 
 const CartaoDaCarteira: React.FC<{ nome: string; pedidos: Pedido[]; orfa?: boolean; aoAbrir: () => void }> = ({ nome, pedidos, orfa, aoAbrir }) => {
@@ -85,11 +102,11 @@ export const CredixCarteiras: React.FC = () => {
   const [aberta, setAberta] = useState<Aberta>(null);
   const [visiveis, setVisiveis] = useState(POR_VEZ);
   // Status de produção de cada pedido (vem do Apontamento). Só busca quando uma carteira é aberta.
-  const [producao, setProducao] = useState<{ disponivel: boolean; pedidos: Record<number, AndamentoDoPedido> } | null>(null);
+  const [producao, setProducao] = useState<Producao | null>(null);
   useEffect(() => {
     if (aberta === null) return;
     let ativo = true;
-    api.get<{ disponivel: boolean; pedidos: Record<number, AndamentoDoPedido> }>('/producao').then((r) => { if (ativo) setProducao(r); }).catch(() => { if (ativo) setProducao({ disponivel: false, pedidos: {} }); });
+    api.get<Producao>('/producao').then((r) => { if (ativo) setProducao(r); }).catch(() => { if (ativo) setProducao({ disponivel: false, pedidos: {} }); });
     return () => { ativo = false; };
   }, [aberta]);
   const [janela, setJanela] = useState<'nova' | { id: number; name: string } | null>(null);
@@ -156,6 +173,20 @@ export const CredixCarteiras: React.FC = () => {
     await Promise.all([c.recarregarPedidos(), c.recarregarCarteiras(), c.recarregarCarrinho(), c.recarregarPagamentos()]);
     c.aviso('Carteira excluída');
   });
+  const excluirPedido = c.tentar(async (o: Pedido) => {
+    if (!window.confirm(`Excluir o pedido ${o.name} (${dinheiro(o.total)}) desta carteira? Essa ação não pode ser desfeita.`)) return;
+    await api.del(`/orders/${o.id}`);
+    await Promise.all([c.recarregarPedidos(), c.recarregarCarteiras(), c.recarregarCarrinho(), c.recarregarPagamentos()]);
+    c.aviso('Pedido excluído');
+  });
+  // Números do topo, por fase de produção.
+  const fases = lista.map((o) => faseDoPedido(o, producao).fase);
+  const por = (...f: Fase[]) => { const l = lista.filter((_, i) => f.includes(fases[i])); return { n: l.length, valor: l.reduce((s, o) => s + o.total, 0) }; };
+  const emAndamento = por('andamento'), naExpedicao = por('expedicao'), naoIniciados = por('parado', 'semOrdem');
+  const semOrdem = por('semOrdem').n;
+  const carregandoFases = !producao;
+  const hoje = hojeLocal();
+  const vencidos = lista.filter((o) => !o.paid && o.pay < hoje);
   const subir = c.tentar(async (file: File | undefined) => {
     if (planilha.current) planilha.current.value = '';
     if (file) await c.importarPlanilha(file, carteira.id);
@@ -180,6 +211,17 @@ export const CredixCarteiras: React.FC = () => {
             <input ref={planilha} type="file" accept=".xlsx,.csv" hidden onChange={(e) => void subir(e.target.files?.[0])} />
           </>
         )} />
+
+      {r.count > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <Indicador rotulo="Pedidos" valor={r.count} tom="azul" icone={<Package className="h-5 w-5" />} legenda={`${dinheiro(r.total)} no total`} />
+          <Indicador rotulo="Em andamento" valor={carregandoFases ? '…' : emAndamento.n} tom="ambar" icone={<Factory className="h-5 w-5" />} legenda={carregandoFases ? 'consultando a fábrica' : `${dinheiro(emAndamento.valor)} em produção`} />
+          <Indicador rotulo="Na expedição" valor={carregandoFases ? '…' : naExpedicao.n} tom="verde" icone={<Truck className="h-5 w-5" />} legenda={carregandoFases ? 'consultando a fábrica' : `${dinheiro(naExpedicao.valor)} prontos da produção`} />
+          <Indicador rotulo="Sem processo" valor={carregandoFases ? '…' : naoIniciados.n} tom="vermelho" icone={<CircleOff className="h-5 w-5" />} legenda={carregandoFases ? 'consultando a fábrica' : `${dinheiro(naoIniciados.valor)}${semOrdem ? ` · ${semOrdem} sem ordem` : ''}`} />
+          <Indicador rotulo="Vencidos a pagar" valor={vencidos.length} tom={vencidos.length ? 'vermelho' : 'cinza'} icone={<AlertTriangle className="h-5 w-5" />} legenda={vencidos.length ? dinheiro(vencidos.reduce((s, o) => s + o.total, 0)) : 'nenhum vencido'} />
+        </div>
+      )}
+      {producao && !producao.disponivel && <p role="status" className="rounded-xl bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800">O Apontamento de Produção não respondeu: as cores e os status de produção não estão disponíveis agora.</p>}
 
       <Cartao className={`p-5 ${r.quitada ? '!bg-emerald-50 ring-emerald-200' : ''}`}>
         <div className="flex flex-wrap items-center gap-5">
@@ -211,7 +253,7 @@ export const CredixCarteiras: React.FC = () => {
               </thead>
               <tbody>
                 {lista.slice(0, visiveis).map((o) => (
-                  <tr key={o.id} className={`border-t border-black/[0.06] ${o.paid ? '' : 'bg-red-50/40'}`}>
+                  <tr key={o.id} className={`border-t border-black/[0.06] ${COR_DA_LINHA[faseDoPedido(o, producao).fase]}`}>
                     <td className="px-3 py-2.5 font-semibold">{o.name} <span className="font-normal text-[#9a978f]">#{o.id}</span></td>
                     <td className="px-3 py-2.5">{c.nomeCliente(o.clientId) || '—'}</td>
                     <td className="whitespace-nowrap px-3 py-2.5">{dataBr(o.launch)}</td>
@@ -229,13 +271,21 @@ export const CredixCarteiras: React.FC = () => {
                         return <td key={s.id} className={`px-1 py-2.5 text-center ${i === 0 ? 'border-l border-black/[0.06]' : ''}`}>{bolinha ? <Ponto bolinha={bolinha} rotulo={`${s.nome}: ${BOLINHAS[bolinha].nome.toLowerCase()}`} /> : <span className="text-[#c8c6bf]">–</span>}</td>;
                       });
                     })()}
-                    <td className="px-3 py-2.5 text-right"><button type="button" className={`${botao.suave} ${botao.pequeno}`} aria-label={`Mover ${o.name} para outra carteira`} onClick={() => c.setPedidoParaMover(o)}>Mover</button></td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                      <button type="button" className={`${botao.suave} ${botao.pequeno}`} aria-label={`Mover ${o.name} para outra carteira`} onClick={() => c.setPedidoParaMover(o)}>Mover</button>
+                      <button type="button" className={`${botao.suave} ${botao.pequeno} ml-1.5 !text-red-700`} aria-label={`Excluir o pedido ${o.name}`} title="Excluir pedido" onClick={() => void excluirPedido(o)}><Trash2 className="h-3.5 w-3.5" aria-hidden="true" /></button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <div className="border-t border-black/[0.06] px-4 py-2.5"><LegendaDasBolinhas /></div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] px-4 py-2.5">
+            <LegendaDasBolinhas />
+            <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#66635d]">
+              {[['bg-yellow-200', 'Em andamento'], ['bg-emerald-200', 'Já na expedição'], ['bg-red-200', 'Sem nenhum processo']].map(([cor, t]) => <li key={t} className="flex items-center gap-1.5"><i className={`h-3 w-5 rounded ${cor}`} /> {t}</li>)}
+            </ul>
+          </div>
           <footer className="flex items-center justify-between border-t border-black/[0.06] px-4 py-3 text-xs text-[#66635d]">
             <span>Mostrando {Math.min(visiveis, lista.length)} de {lista.length} pedidos</span>
             {visiveis < lista.length && <button type="button" className={`${botao.suave} ${botao.pequeno}`} onClick={() => setVisiveis((v) => v + POR_VEZ)}>Mostrar mais</button>}
