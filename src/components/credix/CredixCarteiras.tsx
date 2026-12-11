@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, CheckCircle2, CircleOff, Clock, Factory, Package, Plus, Trash2, Truck, Upload, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Ban, CheckCircle2, CircleOff, Clock, Factory, Package, Plus, Trash2, Truck, Upload, Wallet } from 'lucide-react';
 import { api, useCredix } from '../../credix/CredixContext';
 import { dataBr, dinheiro, hojeLocal, plural, resumoDaCarteira, type Pedido } from '../../credix/dados';
 import type { AndamentoDoPedido } from '../../utils/andamentoPedidos';
 import { BOLINHAS, COLUNAS_DE_STATUS, LegendaDasBolinhas, Ponto } from '../StatusSetores';
-import { BarraDeProgresso, botao, campo, Cartao, Indicador, Modal, PilulaPago, rotulo, Titulo } from './ui';
+import { BarraDeProgresso, botao, campo, Cartao, Indicador, Modal, Pilula, PilulaPago, rotulo, Titulo } from './ui';
 
 // Credix > Carteiras: grupos de pedidos. Ficam verdes quando todos os pedidos estão pagos.
 
@@ -12,11 +12,13 @@ const POR_VEZ = 50;
 
 type Producao = { disponivel: boolean; pedidos: Record<number, AndamentoDoPedido> };
 /** Onde o pedido está na fábrica: define a cor da linha. `semOrdem` e `parado` ficam vermelhos; `carregando` fica sem cor. */
-type Fase = 'expedicao' | 'andamento' | 'parado' | 'semOrdem' | 'carregando';
+type Fase = 'cancelado' | 'expedicao' | 'andamento' | 'parado' | 'semOrdem' | 'carregando';
+const numeroDoPedido = (o: Pedido) => Number(/\d+/.exec(o.name)?.[0]) || 0;
 
-const faseDoPedido = (o: Pedido, producao: Producao | null): { fase: Fase; andamento?: AndamentoDoPedido } => {
+const faseDoPedido = (o: Pedido, producao: Producao | null, cancelados: Set<number>): { fase: Fase; andamento?: AndamentoDoPedido } => {
+  if (cancelados.has(numeroDoPedido(o))) return { fase: 'cancelado' };
   if (!producao || !producao.disponivel) return { fase: 'carregando' };
-  const numero = Number(/\d+/.exec(o.name)?.[0]);
+  const numero = numeroDoPedido(o);
   const andamento = numero ? producao.pedidos[numero] : undefined;
   if (!andamento) return { fase: 'semOrdem' };
   // pronto = já chegou na expedição (ou além); produzindo = começou e ainda não chegou; parado = nenhum setor começou.
@@ -24,11 +26,11 @@ const faseDoPedido = (o: Pedido, producao: Producao | null): { fase: Fase; andam
 };
 const COR_DA_LINHA: Record<Fase, string> = {
   expedicao: 'bg-emerald-100 hover:bg-emerald-200/70', andamento: 'bg-yellow-100 hover:bg-yellow-200/70',
-  parado: 'bg-red-100 hover:bg-red-200/70', semOrdem: 'bg-red-100 hover:bg-red-200/70', carregando: '',
+  parado: 'bg-red-100 hover:bg-red-200/70', semOrdem: 'bg-red-100 hover:bg-red-200/70', carregando: '', cancelado: 'bg-neutral-200/70 text-neutral-500',
 };
 type Aberta = number | 'none' | null;
 
-const CartaoDaCarteira: React.FC<{ nome: string; pedidos: Pedido[]; orfa?: boolean; aoAbrir: () => void }> = ({ nome, pedidos, orfa, aoAbrir }) => {
+const CartaoDaCarteira: React.FC<{ nome: string; pedidos: Pedido[]; cancelados?: number; orfa?: boolean; aoAbrir: () => void }> = ({ nome, pedidos, cancelados = 0, orfa, aoAbrir }) => {
   const r = resumoDaCarteira(pedidos);
   const verde = r.quitada && !orfa; // "Pedidos sem carteira" não é uma carteira de verdade: nunca fica verde
   return (
@@ -41,7 +43,7 @@ const CartaoDaCarteira: React.FC<{ nome: string; pedidos: Pedido[]; orfa?: boole
         </span>
       </div>
       <h3 className="mt-3 truncate text-sm font-bold">{nome}</h3>
-      <p className="text-[11px] text-[#66635d]">{r.count ? plural(r.count, 'pedido', 'pedidos') : 'Abra para subir uma planilha de pedidos'}</p>
+      <p className="text-[11px] text-[#66635d]">{r.count ? plural(r.count, 'pedido', 'pedidos') : cancelados ? 'Só pedidos cancelados' : 'Abra para subir uma planilha de pedidos'}{cancelados > 0 && r.count > 0 ? ` · ${plural(cancelados, 'cancelado', 'cancelados')}` : ''}</p>
       <div className="my-3"><BarraDeProgresso pct={r.pct} verde={verde} /></div>
       <dl className="grid grid-cols-3 gap-2 text-[11px]">
         {[['Total', r.total], ['Pago', r.pago], ['Em aberto', r.emAberto]].map(([t, v]) => (
@@ -109,16 +111,27 @@ export const CredixCarteiras: React.FC = () => {
     api.get<Producao>('/producao').then((r) => { if (ativo) setProducao(r); }).catch(() => { if (ativo) setProducao({ disponivel: false, pedidos: {} }); });
     return () => { ativo = false; };
   }, [aberta]);
+  // Pedidos cancelados (Nomus ou PCP): aparecem marcados e o valor não entra nas contas.
+  const [cancelados, setCancelados] = useState<Set<number>>(() => new Set());
+  const numerosDosPedidos = Array.from(new Set<number>(c.pedidos.map((o) => numeroDoPedido(o)).filter((n) => n > 0))).sort((a, b) => a - b).join(',');
+  useEffect(() => {
+    if (!numerosDosPedidos) return;
+    let ativo = true;
+    api.get<{ cancelados: number[] }>(`/cancelados?numeros=${numerosDosPedidos}`).then((r) => { if (ativo) setCancelados(new Set(r.cancelados)); }).catch(() => undefined);
+    return () => { ativo = false; };
+  }, [numerosDosPedidos]);
   const [janela, setJanela] = useState<'nova' | { id: number; name: string } | null>(null);
   const [destino, setDestino] = useState('');
   const planilha = useRef<HTMLInputElement>(null);
 
   const pedidosDe = (id: Aberta) => c.pedidos.filter((o) => (id === 'none' ? o.walletId == null : o.walletId === id));
+  const canceladoNaLista = (o: Pedido) => cancelados.has(numeroDoPedido(o));
+  const ativosDe = (id: Aberta) => pedidosDe(id).filter((o) => !canceladoNaLista(o)); // o que vale para as contas
   const abrir = (id: Aberta) => { setAberta(id); setVisiveis(POR_VEZ); window.scrollTo({ top: 0 }); };
 
   if (aberta === null) {
-    const linhas = c.carteiras.map((w) => ({ w, r: resumoDaCarteira(pedidosDe(w.id)) }));
-    const sem = resumoDaCarteira(pedidosDe('none'));
+    const linhas = c.carteiras.map((w) => ({ w, r: resumoDaCarteira(ativosDe(w.id)) }));
+    const sem = resumoDaCarteira(ativosDe('none'));
     const quitadas = linhas.filter((l) => l.r.quitada).length;
     const emAberto = linhas.reduce((s, l) => s + l.r.abertos.length, 0) + sem.abertos.length;
     const valorAberto = linhas.reduce((s, l) => s + l.r.emAberto, 0) + sem.emAberto;
@@ -131,10 +144,10 @@ export const CredixCarteiras: React.FC = () => {
           <Indicador rotulo="100% pagas" valor={quitadas} tom="verde" icone={<CheckCircle2 className="h-5 w-5" />} legenda={quitadas === 1 ? 'carteira quitada' : 'carteiras quitadas'} />
           <Indicador rotulo="Em aberto" valor={dinheiro(valorAberto)} tom="ambar" icone={<Clock className="h-5 w-5" />} legenda={`${plural(emAberto, 'pedido', 'pedidos')} a pagar`} />
         </div>
-        {linhas.length || sem.count ? (
+        {linhas.length || pedidosDe('none').length ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {linhas.map(({ w }) => <CartaoDaCarteira key={w.id} nome={w.name} pedidos={pedidosDe(w.id)} aoAbrir={() => abrir(w.id)} />)}
-            {sem.count > 0 && <CartaoDaCarteira nome="Pedidos sem carteira" pedidos={pedidosDe('none')} orfa aoAbrir={() => abrir('none')} />}
+            {linhas.map(({ w }) => <CartaoDaCarteira key={w.id} nome={w.name} pedidos={ativosDe(w.id)} cancelados={pedidosDe(w.id).filter(canceladoNaLista).length} aoAbrir={() => abrir(w.id)} />)}
+            {pedidosDe('none').length > 0 && <CartaoDaCarteira nome="Pedidos sem carteira" pedidos={ativosDe('none')} cancelados={pedidosDe('none').filter(canceladoNaLista).length} orfa aoAbrir={() => abrir('none')} />}
           </div>
         ) : (
           <p className="rounded-2xl bg-white p-8 text-center text-xs text-[#66635d] ring-1 ring-black/[0.06]">Nenhuma carteira ainda. Clique em <b>Nova carteira</b>, dê um nome e suba os pedidos.</p>
@@ -147,8 +160,10 @@ export const CredixCarteiras: React.FC = () => {
   const orfa = aberta === 'none';
   const carteira = orfa ? { id: 0, name: 'Pedidos sem carteira' } : c.carteiras.find((w) => w.id === aberta);
   if (!carteira) { setAberta(null); return null; }
-  const lista = pedidosDe(aberta);
+  const todos = pedidosDe(aberta); // todos aparecem na tabela
+  const lista = ativosDe(aberta); // só os não cancelados entram nas contas
   const r = resumoDaCarteira(lista);
+  const qtdeCancelados = todos.length - lista.length;
 
   const pagar = c.tentar(async () => {
     const abertos = lista.filter((o) => !o.paid);
@@ -166,7 +181,7 @@ export const CredixCarteiras: React.FC = () => {
     c.aviso(plural(res.moved, 'pedido movido', 'pedidos movidos'));
   });
   const excluir = c.tentar(async () => {
-    const n = lista.length;
+    const n = todos.length;
     if (!window.confirm(n ? `Excluir a carteira "${carteira.name}" e seus ${plural(n, 'pedido', 'pedidos')}? Essa ação não pode ser desfeita.` : `Excluir a carteira "${carteira.name}"?`)) return;
     await api.del(`/wallets/${carteira.id}`);
     setAberta(null);
@@ -180,7 +195,7 @@ export const CredixCarteiras: React.FC = () => {
     c.aviso('Pedido excluído');
   });
   // Números do topo, por fase de produção.
-  const fases = lista.map((o) => faseDoPedido(o, producao).fase);
+  const fases = lista.map((o) => faseDoPedido(o, producao, cancelados).fase);
   const por = (...f: Fase[]) => { const l = lista.filter((_, i) => f.includes(fases[i])); return { n: l.length, valor: l.reduce((s, o) => s + o.total, 0) }; };
   const emAndamento = por('andamento'), naExpedicao = por('expedicao'), naoIniciados = por('parado', 'semOrdem');
   const semOrdem = por('semOrdem').n;
@@ -195,7 +210,7 @@ export const CredixCarteiras: React.FC = () => {
   return (
     <div className="space-y-4">
       <button type="button" onClick={() => setAberta(null)} className="inline-flex items-center gap-1 text-xs font-bold underline"><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Voltar para carteiras</button>
-      <Titulo titulo={carteira.name} descricao={r.count ? `${plural(r.count, 'pedido', 'pedidos')} nesta carteira${r.quitada ? ' · 100% paga' : ''}` : 'Esta carteira ainda não tem pedidos. Suba uma planilha para começar.'}
+      <Titulo titulo={carteira.name} descricao={todos.length ? `${plural(todos.length, 'pedido', 'pedidos')} nesta carteira${qtdeCancelados ? ` · ${plural(qtdeCancelados, 'cancelado', 'cancelados')}` : ''}${r.quitada ? ' · 100% paga' : ''}` : 'Esta carteira ainda não tem pedidos. Suba uma planilha para começar.'}
         acoes={orfa ? (
           <>
             <select value={destino} onChange={(e) => setDestino(e.target.value)} aria-label="Mover para a carteira" className={`${campo} !mt-0 !w-auto`}>
@@ -212,13 +227,14 @@ export const CredixCarteiras: React.FC = () => {
           </>
         )} />
 
-      {r.count > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <Indicador rotulo="Pedidos" valor={r.count} tom="azul" icone={<Package className="h-5 w-5" />} legenda={`${dinheiro(r.total)} no total`} />
+      {todos.length > 0 && (
+        <div className={`grid gap-3 sm:grid-cols-2 ${qtdeCancelados ? 'xl:grid-cols-3' : 'xl:grid-cols-5'}`}>
+          <Indicador rotulo="Pedidos" valor={r.count} tom="azul" icone={<Package className="h-5 w-5" />} legenda={`${dinheiro(r.total)} no total${qtdeCancelados ? ' (sem cancelados)' : ''}`} />
           <Indicador rotulo="Em andamento" valor={carregandoFases ? '…' : emAndamento.n} tom="ambar" icone={<Factory className="h-5 w-5" />} legenda={carregandoFases ? 'consultando a fábrica' : `${dinheiro(emAndamento.valor)} em produção`} />
           <Indicador rotulo="Na expedição" valor={carregandoFases ? '…' : naExpedicao.n} tom="verde" icone={<Truck className="h-5 w-5" />} legenda={carregandoFases ? 'consultando a fábrica' : `${dinheiro(naExpedicao.valor)} prontos da produção`} />
           <Indicador rotulo="Sem processo" valor={carregandoFases ? '…' : naoIniciados.n} tom="vermelho" icone={<CircleOff className="h-5 w-5" />} legenda={carregandoFases ? 'consultando a fábrica' : `${dinheiro(naoIniciados.valor)}${semOrdem ? ` · ${semOrdem} sem ordem` : ''}`} />
           <Indicador rotulo="Vencidos a pagar" valor={vencidos.length} tom={vencidos.length ? 'vermelho' : 'cinza'} icone={<AlertTriangle className="h-5 w-5" />} legenda={vencidos.length ? dinheiro(vencidos.reduce((s, o) => s + o.total, 0)) : 'nenhum vencido'} />
+          {qtdeCancelados > 0 && <Indicador rotulo="Cancelados" valor={qtdeCancelados} tom="cinza" icone={<Ban className="h-5 w-5" />} legenda={`${dinheiro(todos.filter(canceladoNaLista).reduce((s, o) => s + o.total, 0))} fora das contas`} />}
         </div>
       )}
       {producao && !producao.disponivel && <p role="status" className="rounded-xl bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800">O Apontamento de Produção não respondeu: as cores e os status de produção não estão disponíveis agora.</p>}
@@ -239,7 +255,7 @@ export const CredixCarteiras: React.FC = () => {
         </div>
       </Cartao>
 
-      {r.count > 0 && (
+      {todos.length > 0 && (
         <Cartao>
           <div className="overflow-x-auto">
             <table className="w-full text-xs tabular-nums">
@@ -252,15 +268,17 @@ export const CredixCarteiras: React.FC = () => {
                 <tr>{COLUNAS_DE_STATUS.map((s, i) => <th key={s.id} scope="col" className={`w-[58px] px-1 py-1.5 text-center font-bold ${i === 0 ? 'border-l border-white/20' : ''}`}>{s.nome}</th>)}</tr>
               </thead>
               <tbody>
-                {lista.slice(0, visiveis).map((o) => (
-                  <tr key={o.id} className={`border-t border-black/[0.06] ${COR_DA_LINHA[faseDoPedido(o, producao).fase]}`}>
-                    <td className="px-3 py-2.5 font-semibold">{o.name} <span className="font-normal text-[#9a978f]">#{o.id}</span></td>
+                {todos.slice(0, visiveis).map((o) => {
+                  const cancelado = canceladoNaLista(o);
+                  return (
+                  <tr key={o.id} className={`border-t border-black/[0.06] ${COR_DA_LINHA[faseDoPedido(o, producao, cancelados).fase]}`}>
+                    <td className="px-3 py-2.5 font-semibold">{o.name} <span className="font-normal text-[#9a978f]">#{o.id}</span>{cancelado && <span className="ml-2 inline-flex rounded-full bg-neutral-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">Cancelado</span>}</td>
                     <td className="px-3 py-2.5">{c.nomeCliente(o.clientId) || '—'}</td>
                     <td className="whitespace-nowrap px-3 py-2.5">{dataBr(o.launch)}</td>
                     <td className="whitespace-nowrap px-3 py-2.5">{dataBr(o.pay)}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5">{dinheiro(o.total)}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5">{dinheiro(o.net)}</td>
-                    <td className="px-3 py-2.5"><PilulaPago pago={o.paid} /></td>
+                    <td className={`whitespace-nowrap px-3 py-2.5 ${cancelado ? 'line-through' : ''}`}>{dinheiro(o.total)}</td>
+                    <td className={`whitespace-nowrap px-3 py-2.5 ${cancelado ? 'line-through' : ''}`}>{dinheiro(o.net)}</td>
+                    <td className="px-3 py-2.5">{cancelado ? <Pilula tom="cinza" icone="nao">Cancelado</Pilula> : <PilulaPago pago={o.paid} />}</td>
                     {(() => {
                       const numero = Number(/\d+/.exec(o.name)?.[0]);
                       const andamento = numero ? producao?.pedidos[numero] : undefined;
@@ -276,19 +294,20 @@ export const CredixCarteiras: React.FC = () => {
                       <button type="button" className={`${botao.suave} ${botao.pequeno} ml-1.5 !text-red-700`} aria-label={`Excluir o pedido ${o.name}`} title="Excluir pedido" onClick={() => void excluirPedido(o)}><Trash2 className="h-3.5 w-3.5" aria-hidden="true" /></button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] px-4 py-2.5">
             <LegendaDasBolinhas />
             <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#66635d]">
-              {[['bg-yellow-200', 'Em andamento'], ['bg-emerald-200', 'Já na expedição'], ['bg-red-200', 'Sem nenhum processo']].map(([cor, t]) => <li key={t} className="flex items-center gap-1.5"><i className={`h-3 w-5 rounded ${cor}`} /> {t}</li>)}
+              {[['bg-yellow-200', 'Em andamento'], ['bg-emerald-200', 'Já na expedição'], ['bg-red-200', 'Sem nenhum processo'], ['bg-neutral-300', 'Cancelado (valor fora das contas)']].map(([cor, t]) => <li key={t} className="flex items-center gap-1.5"><i className={`h-3 w-5 rounded ${cor}`} /> {t}</li>)}
             </ul>
           </div>
           <footer className="flex items-center justify-between border-t border-black/[0.06] px-4 py-3 text-xs text-[#66635d]">
-            <span>Mostrando {Math.min(visiveis, lista.length)} de {lista.length} pedidos</span>
-            {visiveis < lista.length && <button type="button" className={`${botao.suave} ${botao.pequeno}`} onClick={() => setVisiveis((v) => v + POR_VEZ)}>Mostrar mais</button>}
+            <span>Mostrando {Math.min(visiveis, todos.length)} de {todos.length} pedidos</span>
+            {visiveis < todos.length && <button type="button" className={`${botao.suave} ${botao.pequeno}`} onClick={() => setVisiveis((v) => v + POR_VEZ)}>Mostrar mais</button>}
           </footer>
         </Cartao>
       )}

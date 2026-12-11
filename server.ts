@@ -55,6 +55,7 @@ import { gravarOrganograma, lerOrganograma, restaurarOrganograma } from './organ
 import { gerarPdfOrganograma } from './pdfOrganograma';
 import { consultarPedido, criarOrdens, ErroOrdemServico, listarRegistros } from './ordemServico';
 import * as credix from './credix';
+import { pedidosCancelados } from './credixCancelados';
 
 type SessaoAutenticada = NonNullable<Awaited<ReturnType<typeof obterSessao>>>;
 
@@ -1142,6 +1143,8 @@ Contexto da GFERRO:
     try { return { disponivel: true, pedidos: andamentoPorPedido(await getKanbanProducao(true)) }; }
     catch (error: any) { console.error('Credix: Apontamento indisponível:', error?.message ?? error); return { disponivel: false, pedidos: {} }; }
   }));
+  // Pedidos já cancelados (Nomus ou Programação do PCP): a carteira mostra "cancelado" e não soma o valor. ?numeros=2153,2081
+  app.get(`${C}/cancelados`, rotaCredix(async (req) => ({ cancelados: await pedidosCancelados(String(req.query.numeros ?? '').split(',').map(Number)) })));
   app.get(`${C}/clients`, rotaCredix(() => credix.listarClientes()));
   app.post(`${C}/clients/find-or-create`, rotaCredix((req) => credix.acharOuCriarCliente(req.body)));
   app.post(`${C}/clients`, rotaCredix((req) => credix.criarCliente(req.body), 201));
