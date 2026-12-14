@@ -27,6 +27,7 @@ import {
 } from '../programacaoProducao';
 import { ProgramacaoCalendario, type PosicaoCalendario } from './ProgramacaoCalendario';
 import { ProgramacaoBusca, type AlvoDaBusca } from './ProgramacaoBusca';
+import { listasDoPedido } from '../listasDeProducao';
 import type { AndamentoDoPedido, SituacaoNaFabrica } from '../utils/andamentoPedidos';
 import { ProgramacaoCargas, type VisaoDaCarteira } from './ProgramacaoCargas';
 import { ProgramacaoStatus } from './ProgramacaoStatus';
@@ -440,14 +441,14 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
           <table className="w-full min-w-[860px] text-left text-xs [&_td:first-child]:pl-5 [&_th:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:last-child]:pr-5">
             <thead className="border-b border-[#e6e5e1] text-[11px] text-[#9a978f]">
               <tr>
-                <th className="px-2 py-2">#</th><th className="px-2 py-2">Pedido</th><th className="px-2 py-2">Cliente</th><th className="px-2 py-2">Destino</th>
+                <th className="px-2 py-2">#</th><th className="px-2 py-2">Pedido</th><th className="px-2 py-2">Lista</th><th className="px-2 py-2">Cliente</th><th className="px-2 py-2">Destino</th>
                 <th className="px-2 py-2 text-right">Rota</th><th className="px-2 py-2">Perfil</th><th className="px-2 py-2">Cor</th><th className="px-2 py-2">Prazo</th>
                 <th className="px-2 py-2 text-right">Telha (m²)</th><th className="px-2 py-2 text-right">Bobina (kg)</th><th className="px-2 py-2 text-right">A receber</th>
                 {edicao && <th className="sticky right-0 bg-white px-2 py-2 print:hidden">Editar</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#efeeeb]">
-              {filtrando && linhas.length === 0 && <tr><td colSpan={12} className="px-3 py-3 text-[#66635d]">Nenhum pedido do dia com esse filtro.</td></tr>}
+              {filtrando && linhas.length === 0 && <tr><td colSpan={13} className="px-3 py-3 text-[#66635d]">Nenhum pedido do dia com esse filtro.</td></tr>}
               {linhas.map(({ p, i }) => {
                 const andamento = andamentoDe(fabrica, p.numero);
                 const marcado = destaque?.numero === p.numero;
@@ -475,6 +476,7 @@ const Dia: React.FC<{ dia: DiaProgramado; margem: number; edicao?: Edicao; visao
                     {p.foraDaCarteira && <span className="ml-1 rounded bg-[#d4162f] px-1 py-px text-[9px] font-bold text-white" title="Entregue, cancelado ou baixado depois que a semana foi gravada">SAIU DA CARTEIRA</span>}
                     {!p.temRecebivel && <span className="ml-1 rounded bg-neutral-200 px-1 py-px text-[9px] font-bold text-neutral-600" title="Sem valor a receber na entrega">QUITADO</span>}
                   </td>
+                  <td className="whitespace-nowrap px-2 py-1.5 font-bold tabular-nums">{listasDoPedido(p.numero).join(' e ') || <span className="font-normal text-[#9a978f]">—</span>}</td>
                   <td className="max-w-[170px] truncate px-2 py-1.5" title={p.cliente}>{p.cliente}</td>
                   <td className="px-2 py-1.5">{p.cidade || <span className="text-[#d4162f]">cidade não informada</span>}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{p.rotaNumero ?? '—'}</td>
