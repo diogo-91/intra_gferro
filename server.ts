@@ -47,6 +47,8 @@ import { montarRespostaPedidosCombinados } from './pedidosCombinados';
 import { ErroPedidosFormato2, montarRespostaPedidosFormato2, salvarLucroTransferido } from './pedidosFormato2';
 import { buscarEps } from './epsFinanceiro';
 import { ErroCaixa2, marcarTransferencia, transferenciasDe } from './epsCaixa2';
+import { lerComissoesLojas, salvarComissoesLojas } from './comissoesLojas';
+import { ArquivoInvalido } from './src/comissoesLojas';
 import { ErroComissoes, iniciarAtualizacaoComissoes, montarComissoesFabrica, salvarAjuste, salvarTermoAceite, validarMesComissoes } from './comissoesFabrica';
 import { buscarAnexoNoPcp, buscarPrintNoPcp, chamarPcp, ErroProblematicos, idPositivo, tipoProblematico } from './problematicos';
 import * as chamados from './chamados';
@@ -1469,6 +1471,24 @@ Contexto da GFERRO:
       res.json({ ok: true });
     } catch (error: any) {
       erroComissoes(res, error, 'Não foi possível salvar o termo de aceite.');
+    }
+  });
+  // Comissões como estão nas planilhas das lojas: o administrador envia o arquivo gerado pelo banco local.
+  app.get('/api/financeiro/comissoes-lojas', async (req, res) => {
+    try {
+      const sessao = await obterSessao(req);
+      res.json({ guardado: await lerComissoesLojas(), podeEnviar: !!sessao?.administrador });
+    } catch (error: any) {
+      erroComissoes(res, error, 'Não foi possível carregar as comissões das planilhas.');
+    }
+  });
+  app.put('/api/financeiro/comissoes-lojas', exigirAdministrador, async (req, res) => {
+    try {
+      const guardado = await salvarComissoesLojas(req.body, await nomeDoUsuario(req));
+      res.json({ ok: true, pedidos: guardado.dados.pedidos.length });
+    } catch (error: any) {
+      if (error instanceof ArquivoInvalido) return res.status(400).json({ error: error.message });
+      erroComissoes(res, error, 'Não foi possível salvar as comissões das planilhas.');
     }
   });
   app.put('/api/financeiro/comissoes-fabrica/ajuste', async (req, res) => {

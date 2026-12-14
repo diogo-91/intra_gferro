@@ -37,7 +37,7 @@ import { PedidosCombinados } from './components/PedidosCombinados';
 import { PedidosFormato2 } from './components/PedidosFormato2';
 import { PedidosEmAbertoPcp } from './components/PedidosEmAbertoPcp';
 import { RelatorioEps } from './components/RelatorioEps';
-import { ComissoesFabrica } from './components/ComissoesFabrica';
+import { Comissoes } from './components/Comissoes';
 import { PedidosCancelados } from './components/PedidosCancelados';
 import { Producao } from './components/Producao';
 import { EstoqueDashboard } from './components/EstoqueDashboard';
@@ -307,7 +307,7 @@ export default function App() {
 
           {activeTab === 'saidas' && <SaidasFinanceiras />}
           {activeTab === 'financeiro-eps' && <RelatorioEps />}
-          {activeTab === 'financeiro-comissoes' && <ComissoesFabrica />}
+          {activeTab === 'financeiro-comissoes' && <Comissoes />}
           {activeTab === 'financeiro-cancelados' && <PedidosCancelados />}
 
           {activeTab === 'dashboard-pedidos' && <PedidosAbertos />}
