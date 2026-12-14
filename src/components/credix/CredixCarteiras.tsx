@@ -4,7 +4,7 @@ import { api, useCredix } from '../../credix/CredixContext';
 import { dataBr, dinheiro, hojeLocal, plural, resumoDaCarteira, type Pedido } from '../../credix/dados';
 import type { AndamentoDoPedido } from '../../utils/andamentoPedidos';
 import { BOLINHAS, COLUNAS_DE_STATUS, LegendaDasBolinhas, Ponto } from '../StatusSetores';
-import { BarraDeProgresso, botao, campo, Cartao, Indicador, Modal, Pilula, PilulaPago, rotulo, Titulo } from './ui';
+import { BarraDeProgresso, botao, campo, Cartao, Indicador, Modal, Pilula, rotulo, Titulo } from './ui';
 
 // Credix > Carteiras: grupos de pedidos. Ficam verdes quando todos os pedidos estão pagos.
 
@@ -189,6 +189,11 @@ export const CredixCarteiras: React.FC = () => {
     await Promise.all([c.recarregarPedidos(), c.recarregarCarteiras(), c.recarregarCarrinho(), c.recarregarPagamentos()]);
     c.aviso('Carteira excluída');
   });
+  const mudarStatus = c.tentar(async (o: Pedido, paid: boolean) => {
+    await api.put(`/orders/${o.id}`, { paid });
+    await Promise.all([c.recarregarPedidos(), c.recarregarCarrinho()]); // pedido pago sai do carrinho
+    c.aviso(paid ? `Pedido ${o.name} marcado como pago` : `Pedido ${o.name} marcado como não pago`);
+  });
   const alternarProduzido = c.tentar(async (o: Pedido) => {
     await api.put(`/orders/${o.id}`, { produced: !o.produced });
     await c.recarregarPedidos();
@@ -284,7 +289,15 @@ export const CredixCarteiras: React.FC = () => {
                     <td className="whitespace-nowrap px-3 py-2.5">{dataBr(o.pay)}</td>
                     <td className={`whitespace-nowrap px-3 py-2.5 ${cancelado ? 'line-through' : ''}`}>{dinheiro(o.total)}</td>
                     <td className={`whitespace-nowrap px-3 py-2.5 ${cancelado ? 'line-through' : ''}`}>{dinheiro(o.net)}</td>
-                    <td className="px-3 py-2.5">{cancelado ? <Pilula tom="cinza" icone="nao">Cancelado</Pilula> : <PilulaPago pago={o.paid} />}</td>
+                    <td className="px-3 py-2.5">
+                      {cancelado ? <Pilula tom="cinza" icone="nao">Cancelado</Pilula> : (
+                        <select value={o.paid ? '1' : '0'} onChange={(e) => void mudarStatus(o, e.target.value === '1')} aria-label={`Status de pagamento do pedido ${o.name}`} title="Clique para mudar o status"
+                          className={`cursor-pointer rounded-full border-0 py-0.5 pl-2.5 pr-1 text-[11px] font-bold outline-none ring-1 ring-black/15 focus-visible:ring-2 focus-visible:ring-yellow-500 ${o.paid ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                          <option value="0">✕ Não pago</option>
+                          <option value="1">✓ Pago</option>
+                        </select>
+                      )}
+                    </td>
                     {(() => {
                       const numero = Number(/\d+/.exec(o.name)?.[0]);
                       const andamento = numero ? producao?.pedidos[numero] : undefined;
