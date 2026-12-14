@@ -37,6 +37,7 @@ test('texto da ordem: pedido, cliente, a receber e material por quantidade', () 
 test('busca o pedido, cria uma vez, registra e não repete sem confirmação', async () => {
   const enviadas: any[] = [];
   let falhar = 0;
+  let contas: unknown[] = [];
   const nomus = createServer((req, res) => {
     const url = new URL(req.url!, 'http://x');
     const q = url.searchParams.get('query') ?? '';
@@ -56,7 +57,8 @@ test('busca o pedido, cria uma vez, registra e não repete sem confirmação', a
       { id: 4459, idProduto: 800, item: '00020', quantidade: '10', dataEntrega: '17/11/2026 00:00:00' },
     ] }]);
     if (url.pathname === '/pessoas/7') return responder(200, { nome: 'CLIENTE X', municipio: 'Sorocaba', uf: 'SP' });
-    if (url.pathname === '/contasReceber' || url.pathname === '/ordens') return responder(200, []);
+    if (url.pathname === '/contasReceber') return responder(200, contas);
+    if (url.pathname === '/ordens') return responder(200, []);
     if (url.pathname.startsWith('/produtos/')) return responder(200, { descricao: `PRODUTO ${url.pathname.split('/')[2]}`, siglaUnidadeMedida: 'M2' });
     if (url.pathname === '/roteirosProduto') return responder(200, q === 'produto.id==152' ? [{ id: 526, ativo: true }] : []);
     if (url.pathname === '/componentesListaMateriais') return responder(200, q === 'produtoPai.id=152' ? [
@@ -73,7 +75,13 @@ test('busca o pedido, cria uma vez, registra e não repete sem confirmação', a
   const quem = { nome: 'Teste', email: 'teste@x.test' };
   try {
     const pedido = await consultarPedido('2138');
-    assert.equal(pedido.aReceber, 2679);
+    assert.equal(pedido.aReceber, 2679); // sem nenhuma conta lançada: vale o total do pedido
+    // entrada paga (status true) e parcela em aberto (status false): vale o saldo do que está em aberto
+    contas = [
+      { idEmpresa: 3, descricaoLancamento: 'Pedido PD 02138 - Parcela 1 de 2', status: true, valorReceber: '1.875,30', valorRecebido: '1.875,30', saldoReceber: '0,00' },
+      { idEmpresa: 3, descricaoLancamento: 'Pedido PD 02138 - Parcela 2 de 2', status: false, valorReceber: '803,70', valorRecebido: '0,00', saldoReceber: '803,70' },
+    ];
+    assert.equal((await consultarPedido(2138)).aReceber, 803.7);
     assert.equal(pedido.itens[0].bloqueio, null);
     assert.deepEqual(pedido.itens[0].opcoes.map((o) => o.codigo), ['0549']);
     assert.match(pedido.itens[1].bloqueio!, /sem roteiro/);

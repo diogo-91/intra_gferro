@@ -133,12 +133,12 @@ async function pedidoNoNomus(numero: unknown): Promise<any> {
 const dataDe = (texto: unknown) => String(texto ?? '').slice(0, 10);
 const nomeDaOrdem = (codigo: string, item: string) => `OS ${codigo} ITEM ${Number(item) || item}`;
 
-/** O que falta receber: soma das contas em aberto do pedido; sem nenhuma lançada no Nomus, vale o total do pedido. */
+/** O que falta receber: soma do saldo das parcelas do pedido (a quitada tem saldo zero); sem nenhuma lançada no Nomus, vale o total do pedido. */
 async function aReceberDo(pedido: any): Promise<number> {
   const contas = ((await consulta('/contasReceber', `descricaoLancamento=="*${pedido.codigoPedido}*"`)) as any[] ?? [])
-    .filter((c) => c.idEmpresa === ID_EMPRESA_GFERRO && c.status !== false && String(c.descricaoLancamento ?? '').includes(`Pedido ${pedido.codigoPedido} -`));
+    .filter((c) => c.idEmpresa === ID_EMPRESA_GFERRO && String(c.descricaoLancamento ?? '').includes(`Pedido ${pedido.codigoPedido} -`));
   if (!contas.length) return numeroNomus(pedido.valorTotal);
-  const falta = contas.reduce((soma, c) => soma + Math.max(0, numeroNomus(c.valorReceber) - numeroNomus(c.valorRecebido)), 0);
+  const falta = contas.reduce((soma, c) => soma + Math.abs(numeroNomus(c.saldoReceber)), 0);
   return Math.round(falta * 100) / 100;
 }
 
