@@ -10,6 +10,7 @@ import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
 import { forcarAtualizacaoDoKanban, getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
+import { manterMensagemDeErro } from './erroVisivel';
 import { andamentoDaPergunta, comandarAgente, lerAgente, descartarSemana, estadoDoAssistente, perguntarAoAssistente, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
 import { gerarPdfProgramacao } from './pdfProgramacao';
 import { andamentoPorPedido, comStatusDaFabrica } from './src/utils/andamentoPedidos';
@@ -241,6 +242,7 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', app: 'GFERRO Intranet', time: new Date().toISOString() });
   });
+  app.use('/api', manterMensagemDeErro);
 
   // Autenticação — únicas rotas de /api que ficam públicas. Tudo abaixo do
   // middleware exigirAutenticacao passa a exigir o cookie de sessão.

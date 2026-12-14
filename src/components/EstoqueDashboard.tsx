@@ -188,8 +188,9 @@ export const EstoqueDashboard: React.FC = () => {
     setCarregando(true);
     try {
       const resposta = await fetch(`/api/dashboard/estoque?dias=${dias}${forcar ? '&atualizar=1' : ''}`);
-      const corpo = await resposta.json();
-      if (!resposta.ok) throw new Error(corpo?.error || 'Não foi possível ler o estoque.');
+      // Durante uma implantação quem responde é o servidor da frente, com uma página no lugar dos dados.
+      const corpo = await resposta.json().catch(() => null);
+      if (!resposta.ok || !corpo) throw new Error(corpo?.error || `Não foi possível ler o estoque (o servidor respondeu ${resposta.status}). Tente de novo em instantes.`);
       setDados(corpo as PainelEstoque);
       setErro(null);
     } catch (e: any) {
