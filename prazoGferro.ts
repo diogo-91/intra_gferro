@@ -251,3 +251,42 @@ export async function anexarPrazoGferro(linhas: PedidoLojaLinha[]): Promise<Pedi
   void processarFila();
   return resultado;
 }
+
+/**
+ * Pedidos com todos os itens cancelados ou devolvidos na Programação do PCP, com o dia em que o primeiro foi marcado
+ * (null se o PCP não tem esse registro). Devolve null se o PCP não responder.
+ */
+export async function obterCancelamentosPcp(): Promise<Map<number, string | null> | null> {
+  const ler = async (caminho: string): Promise<any> => {
+    const resposta = await fetch(`${PCP_URL}${caminho}`, { headers: PCP_TOKEN ? { 'x-pcp-token': PCP_TOKEN } : {}, signal: AbortSignal.timeout(TIMEOUT_LISTA_MS * 4) });
+    if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+    return resposta.json();
+  };
+  const cancelado = (situacao: unknown) => situacao === 'CANCELADO' || situacao === 'DEVOLUCAO';
+  try {
+    const dados = await ler('/api/programacao?visao=todos&antigos=1');
+    if (!Array.isArray(dados?.itens)) throw new Error('resposta sem itens');
+    const porPedido = new Map<number, { id: number; itens: unknown[] }>();
+    for (const item of dados.itens) {
+      const numero = Number(item?.numeroPedido);
+      if (!numero) continue;
+      const atual = porPedido.get(numero) ?? { id: Number(item.pedidoId), itens: [] };
+      atual.itens.push(item.situacao);
+      porPedido.set(numero, atual);
+    }
+    const resultado = new Map<number, string | null>();
+    for (const [numero, pedido] of porPedido) {
+      if (!pedido.itens.every(cancelado)) continue;
+      const detalhe = await ler(`/api/programacao/pedidos/${pedido.id}`);
+      const quando = (detalhe?.eventos ?? [])
+        .filter((e: any) => e.campo === 'situacao' && cancelado(e.valorNovo) && e.em)
+        .map((e: any) => String(e.em))
+        .sort()[0];
+      resultado.set(numero, quando ? new Date(quando).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : null);
+    }
+    return resultado;
+  } catch (e: any) {
+    console.error('Não foi possível ler os cancelamentos do PCP:', e.message);
+    return null;
+  }
+}

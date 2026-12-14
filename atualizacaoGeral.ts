@@ -2,6 +2,7 @@
 // (Nomus, apontamento, planilha do SAC e o serviço de Pedidos em aberto) e mostra o andamento de cada uma. Uma rodada por
 // vez e com intervalo mínimo entre elas, porque o Nomus limita as requisições. As atualizações automáticas continuam iguais.
 
+import { cancelados } from './cancelados';
 import { atualizarComissoesDoMes } from './comissoesFabrica';
 import { atualizarEntregas, montarRespostaEntregas } from './entregasPainel';
 import { atualizarDadosVendas, atualizarFinanceiroDoMes } from './nomus';
@@ -35,6 +36,7 @@ const AREAS: Array<{ id: string; nome: string; atualizar: () => Promise<unknown>
   { id: 'vendas', nome: 'Vendas do mês, ranking e lojas', atualizar: () => atualizarDadosVendas('mes') },
   { id: 'financeiro', nome: 'Financeiro do mês (contas e DRE)', atualizar: () => atualizarFinanceiroDoMes() },
   { id: 'comissoes', nome: 'Comissões do mês', atualizar: atualizarComissoesDoMes },
+  { id: 'cancelados', nome: 'Pedidos cancelados', atualizar: () => cancelados.atualizar() },
   {
     id: 'entregas', nome: 'Entregas',
     atualizar: async () => {

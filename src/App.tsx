@@ -38,6 +38,7 @@ import { PedidosFormato2 } from './components/PedidosFormato2';
 import { PedidosEmAbertoPcp } from './components/PedidosEmAbertoPcp';
 import { RelatorioEps } from './components/RelatorioEps';
 import { ComissoesFabrica } from './components/ComissoesFabrica';
+import { PedidosCancelados } from './components/PedidosCancelados';
 import { Producao } from './components/Producao';
 import { EstoqueDashboard } from './components/EstoqueDashboard';
 import { OrganogramaFabrica } from './components/OrganogramaFabrica';
@@ -59,7 +60,7 @@ interface Sessao { email: string; nome?: string; administrador: boolean; modulos
 
 // "Programação" e "Saídas" são telas do Financeiro: usam a permissão desse módulo.
 // "Pedidos problemáticos" e "Pedidos combinados" são telas do Dashboard de Pedidos: usam a permissão desse módulo.
-const moduloDaAba = (aba: TabType) => (aba === 'programacao' || aba === 'saidas' || aba === 'financeiro-eps' || aba === 'financeiro-comissoes' ? 'financeiro' : aba === 'pedidos-problematicos' || aba === 'pedidos-combinados' || aba === 'pedidos-formato-2' || aba === 'pedidos-em-aberto-pcp' ? 'dashboard-pedidos' : aba.startsWith('credix-') ? 'dashboard-credix' : aba) as ModuloId;
+const moduloDaAba = (aba: TabType) => (aba === 'programacao' || aba === 'saidas' || aba === 'financeiro-eps' || aba === 'financeiro-comissoes' || aba === 'financeiro-cancelados' ? 'financeiro' : aba === 'pedidos-problematicos' || aba === 'pedidos-combinados' || aba === 'pedidos-formato-2' || aba === 'pedidos-em-aberto-pcp' ? 'dashboard-pedidos' : aba.startsWith('credix-') ? 'dashboard-credix' : aba) as ModuloId;
 
 export default function App() {
   // Autenticação — verifica o cookie de sessão (ver auth.ts) antes de
@@ -307,6 +308,7 @@ export default function App() {
           {activeTab === 'saidas' && <SaidasFinanceiras />}
           {activeTab === 'financeiro-eps' && <RelatorioEps />}
           {activeTab === 'financeiro-comissoes' && <ComissoesFabrica />}
+          {activeTab === 'financeiro-cancelados' && <PedidosCancelados />}
 
           {activeTab === 'dashboard-pedidos' && <PedidosAbertos />}
 

@@ -1029,6 +1029,64 @@ export async function buscarPedidosPorCodigo(codigos: string[]): Promise<PedidoP
   return resultado;
 }
 
+// ---- Pedidos cancelados (Dashboard > Financeiro > Cancelados) ----
+
+const STATUS_ITEM_CANCELADOS = new Set([6, 8]); // Cancelado, Devolvido totalmente
+
+export interface PedidoCanceladoNomus {
+  numero: number;
+  codigo: string;
+  dataEmissao: string; // aaaa-mm-dd
+  vendedor: string;
+  valorTotal: number;
+  valorRecebido: number;
+  valorFrete: number;
+}
+
+/**
+ * Os pedidos emitidos nos meses informados que estão cancelados: todos os itens cancelados/devolvidos no Nomus, ou o
+ * número está em `numerosDoPcp` (a equipe marcou o pedido inteiro como cancelado no PCP).
+ */
+export async function lerPedidosCancelados(meses: string[], numerosDoPcp: number[] = []): Promise<PedidoCanceladoNomus[]> {
+  const { baseUrl, apiKey } = getConfig();
+  if (!baseUrl || !apiKey) throw new Error('NOMUS_BASE_URL / NOMUS_API_KEY não configurados no .env');
+  const numeroDe = (p: Pedido) => Number(chaveCodigoPedido(p.codigoPedido) ?? 0);
+  const emissaoIso = (p: Pedido) => dataBrParaIsoNomus(p.dataEmissao) ?? '';
+  const achados = new Map<number, Pedido>();
+  for (const status of STATUS_ITEM_CANCELADOS) {
+    for (const p of await coletarTudo<Pedido>('pedidos', baseUrl, apiKey, comFiltroEmpresa(`itensPedido.status==${status}`))) {
+      const itens = p.itensPedido ?? [];
+      if (itens.length && itens.every((i) => i.status != null && STATUS_ITEM_CANCELADOS.has(i.status))) achados.set(numeroDe(p), p);
+    }
+  }
+  const soNoPcp = numerosDoPcp.filter((n) => !achados.has(n));
+  for (let i = 0; i < soNoPcp.length; i += 20) {
+    const query = soNoPcp.slice(i, i + 20).map((n) => `codigoPedido=="PD ${String(n).padStart(5, '0')}"`).join(',');
+    for (const p of await coletarTudo<Pedido>('pedidos', baseUrl, apiKey, query)) {
+      if (p.idEmpresa === undefined || p.idEmpresa === ID_EMPRESA_GFERRO) achados.set(numeroDe(p), p);
+    }
+  }
+  const doPeriodo = [...achados].filter(([numero, p]) => numero && meses.includes(emissaoIso(p).slice(0, 7)));
+  if (!doPeriodo.length) return [];
+
+  const [vendedores, contas] = await Promise.all([getVendedores(), buscarContasDosPedidos(doPeriodo.map(([numero]) => numero))]);
+  const nomes = new Map(vendedores.map((v) => [v.id, v.nome || `Vendedor #${v.id}`]));
+  const recebido = new Map<number, number>();
+  for (const c of contas) {
+    const numero = Number(chaveCodigoPedido(c.descricaoLancamento) ?? 0);
+    recebido.set(numero, (recebido.get(numero) ?? 0) + c.recebido);
+  }
+  return doPeriodo.map(([numero, p]) => ({
+    numero,
+    codigo: p.codigoPedido || `PD ${String(numero).padStart(5, '0')}`,
+    dataEmissao: emissaoIso(p),
+    vendedor: (p.idPessoaVendedor != null && nomes.get(p.idPessoaVendedor)) || 'Sem vendedor',
+    valorTotal: parseNum(p.valorTotal),
+    valorRecebido: Math.round((recebido.get(numero) ?? 0) * 100) / 100,
+    valorFrete: valorFretesEOutrosPedido(p),
+  }));
+}
+
 export interface ContaDoPedidoNomus {
   descricaoLancamento: string;
   saldo: number; // o que falta nesta parcela

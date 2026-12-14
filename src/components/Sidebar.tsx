@@ -30,6 +30,7 @@ import {
   Warehouse,
   Network,
   HandCoins,
+  Ban,
   Map as MapIcon,
   CalendarRange,
   Wrench,
@@ -84,7 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   // "Programação" e "Saídas" são telas do Financeiro: usam a permissão desse módulo.
   // "Pedidos problemáticos" é uma tela do Dashboard de Pedidos: usa a permissão desse módulo.
-  const permitido = (id: TabType) => administrador || modulos.includes((id === 'programacao' || id === 'saidas' || id === 'financeiro-eps' || id === 'financeiro-comissoes' ? 'financeiro' : id === 'pedidos-problematicos' || id === 'pedidos-combinados' || id === 'pedidos-formato-2' || id === 'pedidos-em-aberto-pcp' ? 'dashboard-pedidos' : id.startsWith('credix-') ? 'dashboard-credix' : id) as ModuloId);
+  const permitido = (id: TabType) => administrador || modulos.includes((id === 'programacao' || id === 'saidas' || id === 'financeiro-eps' || id === 'financeiro-comissoes' || id === 'financeiro-cancelados' ? 'financeiro' : id === 'pedidos-problematicos' || id === 'pedidos-combinados' || id === 'pedidos-formato-2' || id === 'pedidos-em-aberto-pcp' ? 'dashboard-pedidos' : id.startsWith('credix-') ? 'dashboard-credix' : id) as ModuloId);
   const navItems: NavEntry[] = [
     { id: 'informativos', label: 'Informativos Internos', icon: Megaphone },
     { id: 'comunicados', label: 'Comunicados & Feed', icon: Newspaper },
@@ -104,7 +105,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'dashboard-pedidos', label: 'Pedidos', icon: PackageSearch, subitens: [{ id: 'pedidos-problematicos', label: 'Pedidos problemáticos', icon: AlertTriangle }, { id: 'pedidos-combinados', label: 'Pedidos combinados', icon: Handshake }, { id: 'pedidos-formato-2', label: 'Pedidos Formato 2', icon: ListChecks }, { id: 'pedidos-em-aberto-pcp', label: 'Pedidos em aberto (PCP)', icon: ClipboardList }] },
         { id: 'dashboard-entregas', label: 'Entregas', icon: Truck },
         { id: 'dashboard-mapa', label: 'Mapa', icon: MapIcon },
-        { id: 'financeiro', label: 'Financeiro', icon: Wallet, subitens: [{ id: 'programacao', label: 'Programação', icon: ClipboardList }, { id: 'saidas', label: 'Saídas', icon: BarChart3 }, { id: 'financeiro-eps', label: 'Placas de EPS', icon: Boxes }, { id: 'financeiro-comissoes', label: 'Comissões', icon: HandCoins }] },
+        { id: 'financeiro', label: 'Financeiro', icon: Wallet, subitens: [{ id: 'programacao', label: 'Programação', icon: ClipboardList }, { id: 'saidas', label: 'Saídas', icon: BarChart3 }, { id: 'financeiro-eps', label: 'Placas de EPS', icon: Boxes }, { id: 'financeiro-comissoes', label: 'Comissões', icon: HandCoins }, { id: 'financeiro-cancelados', label: 'Cancelados', icon: Ban }] },
         { id: 'producao', label: 'Produção', icon: Factory },
         { id: 'dashboard-programacao', label: 'Programação PCP', icon: CalendarRange },
         { id: 'dashboard-estoque', label: 'Estoque', icon: Warehouse },

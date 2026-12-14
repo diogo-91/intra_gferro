@@ -11,6 +11,7 @@ import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, 
 import { forcarAtualizacaoDoKanban, getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
 import { manterMensagemDeErro } from './erroVisivel';
+import { cancelados, ErroCancelados } from './cancelados';
 import { andamentoDaPergunta, comandarAgente, lerAgente, descartarSemana, estadoDoAssistente, perguntarAoAssistente, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
 import { gerarPdfProgramacao } from './pdfProgramacao';
 import { andamentoPorPedido, comStatusDaFabrica } from './src/utils/andamentoPedidos';
@@ -1479,6 +1480,29 @@ Contexto da GFERRO:
     }
   });
 
+  // Dashboard > Financeiro > Cancelados: pedidos cancelados do mês atual e dos dois anteriores.
+  const erroCancelados = (res: express.Response, error: any, mensagem: string) => {
+    const conhecido = error instanceof ErroCancelados;
+    if (!conhecido) console.error(mensagem, error?.message ?? error);
+    res.status(conhecido ? error.status : 500).json({ error: conhecido ? error.message : mensagem });
+  };
+  app.get('/api/financeiro/cancelados', async (req, res) => {
+    try {
+      if (req.query.atualizar === '1') await cancelados.atualizar();
+      res.json(await cancelados.montar());
+    } catch (error: any) {
+      erroCancelados(res, error, 'Não foi possível carregar os pedidos cancelados.');
+    }
+  });
+  app.put('/api/financeiro/cancelados/data', async (req, res) => {
+    try {
+      await cancelados.informarData(req.body?.numero, req.body?.data, await nomeDoUsuario(req));
+      res.json({ ok: true });
+    } catch (error: any) {
+      erroCancelados(res, error, 'Não foi possível salvar a data.');
+    }
+  });
+
   app.get('/api/financeiro/previsao-ia', async (req, res) => {
     try {
       const mes = req.query.mes as string | undefined;
@@ -2028,6 +2052,7 @@ Seja direto, use os números fornecidos, e não invente dados que não estão no
 
     // Mantém o fechamento de comissões do mês atual pronto e atualizado em segundo plano (a tela nunca espera o Nomus).
     iniciarAtualizacaoComissoes();
+    cancelados.iniciar();
   });
 }
 

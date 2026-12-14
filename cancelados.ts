@@ -1,0 +1,143 @@
+// Dashboard > Financeiro > Cancelados (servidor): os pedidos cancelados do período, lidos no Nomus e no PCP, e as datas de
+// cancelamento. Como nas Comissões, a tela não espera o Nomus: o servidor guarda um retrato (data/cancelados-retrato.json)
+// e o atualiza em segundo plano. As datas ficam em data/cancelados.json.
+//
+// Data de cancelamento: a digitada na tela; senão a do registro do PCP; senão o dia em que a intranet viu o pedido
+// cancelado pela primeira vez (só para os que foram cancelados depois que esta tela entrou no ar).
+
+import { mkdir, readFile, rename, writeFile } from 'fs/promises';
+import path from 'path';
+import { lerPedidosCancelados, type PedidoCanceladoNomus } from './nomus';
+import { obterCancelamentosPcp } from './prazoGferro';
+import { mesesDoPeriodo, type PedidoCancelado } from './src/cancelados';
+
+export class ErroCancelados extends Error {
+  constructor(mensagem: string, public readonly status = 400) {
+    super(mensagem);
+  }
+}
+
+export interface RespostaCancelados {
+  meses: string[];
+  atualizadoEm: string | null;
+  /** Primeira leitura: ainda não há retrato guardado. */
+  carregando?: boolean;
+  atualizando?: boolean;
+  avisos: string[];
+  pedidos: PedidoCancelado[];
+}
+
+interface Retrato { atualizadoEm: number; pedidos: PedidoCanceladoNomus[]; datasPcp: Record<string, string>; semPcp: boolean }
+interface Datas {
+  informadas: Record<string, { data: string; por: string; em: string }>;
+  /** Dia em que a intranet viu cada cancelamento; null = já estava cancelado na primeira leitura. */
+  vistos: Record<string, string | null>;
+}
+
+export interface FontesCancelados {
+  nomus: (meses: string[], numerosDoPcp: number[]) => Promise<PedidoCanceladoNomus[]>;
+  pcp: () => Promise<Map<number, string | null> | null>;
+  hoje: () => string;
+  pasta: () => string;
+}
+
+const hojeEmSaoPaulo = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+const FONTES: FontesCancelados = { nomus: lerPedidosCancelados, pcp: obterCancelamentosPcp, hoje: hojeEmSaoPaulo, pasta: () => path.join(process.cwd(), 'data') };
+const VALIDADE_MS = 15 * 60_000;
+const CICLO_MS = 3 * 60 * 60_000;
+
+export function criarCancelados(fontes: FontesCancelados = FONTES) {
+  const arquivoRetrato = () => path.join(fontes.pasta(), 'cancelados-retrato.json');
+  const arquivoDatas = () => path.join(fontes.pasta(), 'cancelados.json');
+  let retrato: Retrato | null | undefined;
+  let datas: Datas | undefined;
+  let leitura: Promise<void> | null = null;
+  let fila: Promise<unknown> = Promise.resolve();
+
+  const lerJson = async (arquivo: string): Promise<any> => {
+    try {
+      return JSON.parse(await readFile(arquivo, 'utf-8'));
+    } catch (erro: any) {
+      if (erro?.code === 'ENOENT') return null;
+      // Arquivo estragado não pode virar "vazio": a próxima gravação apagaria as datas digitadas.
+      throw new ErroCancelados(`Não foi possível ler ${path.basename(arquivo)}.`, 500);
+    }
+  };
+  /** Uma gravação por vez; arquivo temporário + troca, para um corte no meio não estragar o arquivo. */
+  const gravarJson = (arquivo: string, conteudo: () => unknown): Promise<void> => {
+    const proxima = fila.then(async () => {
+      await mkdir(path.dirname(arquivo), { recursive: true });
+      await writeFile(`${arquivo}.tmp`, JSON.stringify(conteudo()), 'utf-8');
+      await rename(`${arquivo}.tmp`, arquivo);
+    });
+    fila = proxima.catch(() => undefined);
+    return proxima;
+  };
+  const carregarRetrato = async () => (retrato === undefined ? (retrato = await lerJson(arquivoRetrato()).catch(() => null)) : retrato);
+  const carregarDatas = async (): Promise<Datas> => (datas ??= (await lerJson(arquivoDatas())) ?? { informadas: {}, vistos: {} });
+
+  async function reler(): Promise<void> {
+    const anterior = await carregarRetrato();
+    const doPcp = await fontes.pcp().catch((erro) => { console.error('[cancelados] PCP:', erro?.message ?? erro); return null; });
+    // Sem resposta do PCP valem os cancelamentos que ele já tinha mostrado.
+    const datasPcp = doPcp ? Object.fromEntries([...doPcp].map(([n, d]) => [n, d ?? ''])) : anterior?.datasPcp ?? {};
+    const pedidos = await fontes.nomus(mesesDoPeriodo(fontes.hoje()), Object.keys(datasPcp).map(Number));
+    const guardadas = await carregarDatas();
+    const primeira = !anterior;
+    for (const p of pedidos) if (!(p.numero in guardadas.vistos)) guardadas.vistos[p.numero] = primeira ? null : fontes.hoje();
+    retrato = { atualizadoEm: Date.now(), pedidos, datasPcp, semPcp: !doPcp };
+    await gravarJson(arquivoDatas(), () => datas);
+    await gravarJson(arquivoRetrato(), () => retrato);
+  }
+
+  /** Lê agora (uma leitura por vez). Se falhar, o retrato anterior continua valendo. */
+  function atualizar(): Promise<void> {
+    leitura ??= reler().finally(() => { leitura = null; });
+    return leitura;
+  }
+  const emSegundoPlano = () => { atualizar().catch((erro) => console.error('[cancelados] não atualizou:', erro?.message ?? erro)); };
+
+  async function montar(): Promise<RespostaCancelados> {
+    const atual = await carregarRetrato();
+    const meses = mesesDoPeriodo(fontes.hoje());
+    if (!atual || Date.now() - atual.atualizadoEm > VALIDADE_MS) emSegundoPlano();
+    if (!atual) return { meses, atualizadoEm: null, carregando: true, atualizando: true, avisos: [], pedidos: [] };
+    const guardadas = await carregarDatas();
+    const pedidos = atual.pedidos
+      .filter((p) => meses.includes(p.dataEmissao.slice(0, 7)))
+      .map((p): PedidoCancelado => {
+        const informada = guardadas.informadas[p.numero]?.data;
+        const pcp = atual.datasPcp[p.numero];
+        const vista = guardadas.vistos[p.numero];
+        const [dataCancelamento, origemData] = informada ? [informada, 'informada' as const] : pcp ? [pcp, 'pcp' as const] : vista ? [vista, 'intranet' as const] : [null, null];
+        return { ...p, dataCancelamento, origemData };
+      });
+    return {
+      meses,
+      atualizadoEm: new Date(atual.atualizadoEm).toISOString(),
+      ...(leitura ? { atualizando: true } : {}),
+      avisos: atual.semPcp ? ['O PCP não respondeu na última leitura: cancelamentos marcados só lá podem estar faltando.'] : [],
+      pedidos,
+    };
+  }
+
+  /** Data de cancelamento digitada na tela; null volta para a automática. */
+  async function informarData(numero: unknown, data: unknown, usuario: string): Promise<void> {
+    if (!Number.isInteger(numero) || (numero as number) <= 0) throw new ErroCancelados('Pedido inválido.');
+    if (data !== null && (typeof data !== 'string' || !/^20\d{2}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data)) || data > fontes.hoje())) throw new ErroCancelados('Informe uma data válida, até hoje.');
+    const guardadas = await carregarDatas();
+    if (data === null) delete guardadas.informadas[numero as number];
+    else guardadas.informadas[numero as number] = { data: data as string, por: usuario, em: new Date().toISOString() };
+    await gravarJson(arquivoDatas(), () => datas);
+  }
+
+  /** Abre o que está guardado e relê de tempos em tempos, para a data "vista pela intranet" sair certa. */
+  function iniciar(): void {
+    const ciclo = () => { emSegundoPlano(); setTimeout(ciclo, CICLO_MS).unref(); };
+    setTimeout(ciclo, 45_000).unref();
+  }
+
+  return { montar, atualizar, informarData, iniciar };
+}
+
+export const cancelados = criarCancelados();
