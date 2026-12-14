@@ -5,7 +5,7 @@
 import { randomUUID } from 'crypto';
 import { mkdir, readFile, rename, writeFile } from 'fs/promises';
 import path from 'path';
-import { numeroNomus, type ItemOS, type MaterialOS, type PedidoOS, type RegistroOS } from './src/ordemServico';
+import { materiaisDoProdutoNaOrdem, numeroNomus, type ItemOS, type MaterialOS, type PedidoOS, type RegistroOS } from './src/ordemServico';
 
 const ID_EMPRESA_GFERRO = 3;
 const arquivo = () => process.env.ORDENS_SERVICO_ARQUIVO || path.join(process.cwd(), 'data', 'ordens-servico.json');
@@ -171,7 +171,7 @@ export async function consultarPedido(numero: unknown): Promise<PedidoOS> {
       entrega: dataDe(item.dataEntrega),
       medidas: String(item.informacoesAdicionaisProduto ?? '').trim(),
       bloqueio: roteiro ? null : 'Produto sem roteiro de produção (não é fabricado).',
-      materiais: receita.materiais,
+      materiais: materiaisDoProdutoNaOrdem(produto?.descricao ?? '', receita.materiais),
       opcoes: receita.opcoes,
       jaCriadas: [...new Set([
         ...noNomus.filter((o) => o.itensPedido?.some((i: any) => i.idPedido === pedido.id && i.item === item.item)).map((o) => String(o.nome)),

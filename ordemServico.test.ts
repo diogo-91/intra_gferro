@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { montarTexto, sugerirTinta, type ItemOS, type MaterialOS } from './src/ordemServico';
+import { materiaisDoProdutoNaOrdem, montarTexto, sugerirTinta, type ItemOS, type MaterialOS } from './src/ordemServico';
 import { consultarPedido, criarOrdens, listarRegistros } from './ordemServico';
 
 const tinta = (codigo: string, descricao: string): MaterialOS => ({ codigo, descricao, unidade: 'KG', porUnidade: 0.2 });
@@ -105,4 +105,13 @@ test('busca o pedido, cria uma vez, registra e não repete sem confirmação', a
     nomus.close();
     rmSync(pasta, { recursive: true, force: true });
   }
+});
+
+test('telha simples não leva isolante, cola nem forro, mesmo que o cadastro do Nomus traga', () => {
+  const m = (descricao: string) => ({ codigo: descricao, descricao, unidade: 'M2', porUnidade: 1 });
+  const cadastro = ['EPS 30MM  TR40 LISO RETO PARA FORRO CHAPA', 'COLA PARA TELHA', 'FORRO CHAPA NATURAL TR40', 'BOBINA GALVALUME NATURAL'].map(m);
+  assert.deepEqual(materiaisDoProdutoNaOrdem('TELHA SIMPLES AMADEIRADO TR25 - 1020mm', cadastro).map((x) => x.descricao), ['BOBINA AMADEIRADA']);
+  assert.deepEqual(materiaisDoProdutoNaOrdem('TELHA SIMPLES TR25 - 1020mm', cadastro).map((x) => x.descricao), ['BOBINA GALVALUME NATURAL']);
+  assert.equal(materiaisDoProdutoNaOrdem('TELHA SANDUICHE TR40 - 980mm', cadastro).length, 4);
+  assert.equal(materiaisDoProdutoNaOrdem('TELHA FORRO METÁLICO (BRANCO) TR40', cadastro).length, 4);
 });

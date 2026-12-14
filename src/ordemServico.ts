@@ -88,6 +88,17 @@ export function sugerirTinta(texto: string, opcoes: MaterialOS[], produto = ''):
   return { codigo: pontuadas[0].o.codigo, lados };
 }
 
+/**
+ * Telha simples é uma chapa só: isolante, cola e forro que venham do cadastro do produto no Nomus não entram na ordem.
+ * Na amadeirada a chapa é a bobina amadeirada, embora o cadastro traga a galvalume natural.
+ */
+export function materiaisDoProdutoNaOrdem(produto: string, materiais: MaterialOS[]): MaterialOS[] {
+  if (!/^\s*TELHA\s+SIMPLES\b/.test(semAcento(produto))) return materiais;
+  const chapas = materiais.filter((m) => !/^\s*(EPS|PIR|PLACA|ISOPOR|COLA|FORRO)\b/.test(semAcento(m.descricao)));
+  if (!/AMADEIRAD/.test(semAcento(produto))) return chapas;
+  return chapas.map((m) => (/^\s*BOBINA GALVALUME NATURAL\b/.test(semAcento(m.descricao)) ? { ...m, codigo: 'MP 00025', descricao: 'BOBINA AMADEIRADA' } : m));
+}
+
 /** Linhas de material para a quantidade do item. A tinta conta uma vez por lado pintado. */
 export function materiaisDoItem(item: Pick<ItemOS, 'quantidade' | 'materiais' | 'opcoes'>, tintas: TintaEscolhida[]): string[] {
   const quantidade = numeroNomus(item.quantidade);
