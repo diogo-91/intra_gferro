@@ -25,6 +25,8 @@ export interface RespostaCancelados {
   atualizando?: boolean;
   avisos: string[];
   pedidos: PedidoCancelado[];
+  /** Pedidos que o financeiro tirou da tela: não entram na lista, nos totais, no CSV nem na impressão. */
+  removidos: Array<{ numero: number; codigo: string; por: string; em: string }>;
 }
 
 interface Retrato { atualizadoEm: number; pedidos: PedidoCanceladoNomus[]; datasPcp: Record<string, string>; semPcp: boolean }
@@ -32,6 +34,8 @@ interface Datas {
   informadas: Record<string, { data: string; por: string; em: string }>;
   /** Dia em que a intranet viu cada cancelamento; null = já estava cancelado na primeira leitura. */
   vistos: Record<string, string | null>;
+  /** Pedidos tirados da tela (cancelamento que não conta). Ausente nos arquivos antigos. */
+  removidos?: Record<string, { por: string; em: string }>;
 }
 
 export interface FontesCancelados {
@@ -101,10 +105,12 @@ export function criarCancelados(fontes: FontesCancelados = FONTES) {
     const atual = await carregarRetrato();
     const meses = mesesDoPeriodo(fontes.hoje());
     if (!atual || Date.now() - atual.atualizadoEm > VALIDADE_MS) emSegundoPlano();
-    if (!atual) return { meses, atualizadoEm: null, carregando: true, atualizando: true, avisos: [], pedidos: [] };
+    if (!atual) return { meses, atualizadoEm: null, carregando: true, atualizando: true, avisos: [], pedidos: [], removidos: [] };
     const guardadas = await carregarDatas();
-    const pedidos = atual.pedidos
-      .filter((p) => meses.includes(p.dataEmissao.slice(0, 7)))
+    const tirados = guardadas.removidos ?? {};
+    const doPeriodo = atual.pedidos.filter((p) => meses.includes(p.dataEmissao.slice(0, 7)));
+    const pedidos = doPeriodo
+      .filter((p) => !(p.numero in tirados))
       .map((p): PedidoCancelado => {
         const informada = guardadas.informadas[p.numero]?.data;
         const pcp = atual.datasPcp[p.numero];
@@ -118,6 +124,7 @@ export function criarCancelados(fontes: FontesCancelados = FONTES) {
       ...(leitura ? { atualizando: true } : {}),
       avisos: atual.semPcp ? ['O PCP não respondeu na última leitura: cancelamentos marcados só lá podem estar faltando.'] : [],
       pedidos,
+      removidos: doPeriodo.filter((p) => p.numero in tirados).map((p) => ({ numero: p.numero, codigo: p.codigo, ...tirados[p.numero] })),
     };
   }
 
@@ -131,13 +138,24 @@ export function criarCancelados(fontes: FontesCancelados = FONTES) {
     await gravarJson(arquivoDatas(), () => datas);
   }
 
+  /** Tira o pedido da tela (cancelamento que não conta) ou o devolve. */
+  async function removerDaTela(numero: unknown, remover: unknown, usuario: string): Promise<void> {
+    if (!Number.isInteger(numero) || (numero as number) <= 0) throw new ErroCancelados('Pedido inválido.');
+    if (typeof remover !== 'boolean') throw new ErroCancelados('Informe se é para remover ou devolver o pedido.');
+    const guardadas = await carregarDatas();
+    guardadas.removidos ??= {};
+    if (remover) guardadas.removidos[numero as number] = { por: usuario, em: new Date().toISOString() };
+    else delete guardadas.removidos[numero as number];
+    await gravarJson(arquivoDatas(), () => datas);
+  }
+
   /** Abre o que está guardado e relê de tempos em tempos, para a data "vista pela intranet" sair certa. */
   function iniciar(): void {
     const ciclo = () => { emSegundoPlano(); setTimeout(ciclo, CICLO_MS).unref(); };
     setTimeout(ciclo, 45_000).unref();
   }
 
-  return { montar, atualizar, informarData, iniciar };
+  return { montar, atualizar, informarData, removerDaTela, iniciar };
 }
 
 export const cancelados = criarCancelados();

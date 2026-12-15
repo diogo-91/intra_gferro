@@ -53,3 +53,23 @@ test('o nome do cliente segue junto com o pedido', () => {
   const [l] = calcularCancelados([{ ...pedido(2693, { cliente: 'VITORIA MAYARA DE OLIVEIRA' }), dataCancelamento: null, origemData: null }]);
   assert.equal(l.cliente, 'VITORIA MAYARA DE OLIVEIRA');
 });
+
+test('pedido removido da tela sai da lista e dos totais, aparece em "removidos" e pode ser devolvido', async () => {
+  const pasta = await mkdtemp(path.join(os.tmpdir(), 'cancelados-'));
+  const c = criarCancelados({ nomus: async () => [pedido(1), pedido(2), pedido(3)], pcp: async () => new Map(), hoje: () => '2026-12-14', pasta: () => pasta });
+  try {
+    await c.atualizar();
+    await c.removerDaTela(2, true, 'Teste');
+    const r = await c.montar();
+    assert.deepEqual(r.pedidos.map((p) => p.numero), [1, 3]);
+    assert.deepEqual(r.removidos.map((x) => [x.numero, x.por]), [[2, 'Teste']]);
+    await c.atualizar(); // reler o Nomus não traz o pedido de volta
+    assert.deepEqual((await c.montar()).pedidos.map((p) => p.numero), [1, 3]);
+    await c.removerDaTela(2, false, 'Teste');
+    assert.deepEqual((await c.montar()).pedidos.map((p) => p.numero), [1, 2, 3]);
+    await assert.rejects(c.removerDaTela('2', true, 'Teste'), /Pedido inválido/);
+    await assert.rejects(c.removerDaTela(2, 'sim', 'Teste'), /remover ou devolver/);
+  } finally {
+    await rm(pasta, { recursive: true, force: true });
+  }
+});

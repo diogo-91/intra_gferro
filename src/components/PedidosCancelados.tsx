@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Ban, Download, Loader2, Printer, RefreshCw, Search } from 'lucide-react';
+import { AlertTriangle, Ban, Download, Loader2, Printer, RefreshCw, Search, Undo2, X } from 'lucide-react';
 import { calcularCancelados, cancelamentosPorVendedor, somarCancelados, type LinhaCancelada, type OrigemData, type PedidoCancelado } from '../cancelados';
 import { formatDataIsoParaBr } from '../utils/format';
 
@@ -13,6 +13,7 @@ interface Resposta {
   atualizando?: boolean;
   avisos: string[];
   pedidos: PedidoCancelado[];
+  removidos?: Array<{ numero: number; codigo: string; por: string; em: string }>;
 }
 
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -74,6 +75,17 @@ export function PedidosCancelados() {
       const resposta = await fetch('/api/financeiro/cancelados/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ numero, data }) });
       const corpo = await resposta.json().catch(() => null);
       if (!resposta.ok) throw new Error(corpo?.error || 'Não foi possível salvar a data.');
+      await carregar();
+    } catch (e: any) {
+      setErro(e.message);
+    }
+  };
+
+  const removerDaTela = async (numero: number, remover: boolean) => {
+    try {
+      const resposta = await fetch('/api/financeiro/cancelados/remover', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ numero, remover }) });
+      const corpo = await resposta.json().catch(() => null);
+      if (!resposta.ok) throw new Error(corpo?.error || 'Não foi possível atualizar a lista.');
       await carregar();
     } catch (e: any) {
       setErro(e.message);
@@ -177,7 +189,7 @@ export function PedidosCancelados() {
               <tbody className="divide-y divide-neutral-100">
                 {linhas.map((l) => (
                   <tr key={l.numero} className="hover:bg-yellow-50/50">
-                    <td className="px-3 py-2"><b className="text-neutral-900">{l.codigo}</b><span className="block text-[11px] text-neutral-400">{l.cliente ? `${nomeBonito(l.cliente)} · vendedor ` : 'vendedor '}{nomeBonito(l.vendedor)} · emitido {formatDataIsoParaBr(l.dataEmissao)}</span></td>
+                    <td className="px-3 py-2"><b className="text-neutral-900">{l.codigo}</b><button type="button" onClick={() => { if (window.confirm(`Remover o ${l.codigo} desta tela? Ele sai da lista e dos totais; dá para devolver depois.`)) void removerDaTela(l.numero, true); }} title="Remover da tela" aria-label={`Remover o ${l.codigo} da tela`} className="ml-2 inline-flex rounded p-0.5 align-middle text-neutral-300 hover:bg-red-50 hover:text-red-600"><X className="h-3.5 w-3.5" aria-hidden="true" /></button><span className="block text-[11px] text-neutral-400">{l.cliente ? `${nomeBonito(l.cliente)} · vendedor ` : 'vendedor '}{nomeBonito(l.vendedor)} · emitido {formatDataIsoParaBr(l.dataEmissao)}</span></td>
                     <td className="px-3 py-2">
                       <input type="date" key={l.dataCancelamento ?? ''} defaultValue={l.dataCancelamento ?? ''} aria-label={`Data de cancelamento do ${l.codigo}`}
                         onBlur={(e) => { const nova = e.target.value; if (nova !== (l.dataCancelamento ?? '') && (nova === '' || nova >= '2020-01-01')) void salvarData(l.numero, nova || null); }}
@@ -199,6 +211,15 @@ export function PedidosCancelados() {
               )}
             </table>
           </section>
+
+          {!!dados.removidos?.length && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
+              <span className="font-bold">Removidos da tela:</span>
+              {dados.removidos.map((r) => (
+                <span key={r.numero} className="inline-flex items-center gap-1">{r.codigo}<button type="button" onClick={() => void removerDaTela(r.numero, false)} title={`Devolver o ${r.codigo} à lista (removido por ${r.por})`} aria-label={`Devolver o ${r.codigo} à lista`} className="rounded p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800"><Undo2 className="h-3 w-3" aria-hidden="true" /></button></span>
+              ))}
+            </p>
+          )}
 
           {vendedores.length > 0 && (
             <section className="overflow-x-auto rounded-2xl border border-neutral-200 bg-white">

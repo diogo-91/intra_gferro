@@ -1523,6 +1523,15 @@ Contexto da GFERRO:
     }
   });
 
+  app.put('/api/financeiro/cancelados/remover', async (req, res) => {
+    try {
+      await cancelados.removerDaTela(req.body?.numero, req.body?.remover, await nomeDoUsuario(req));
+      res.json({ ok: true });
+    } catch (error: any) {
+      erroCancelados(res, error, 'Não foi possível atualizar a lista.');
+    }
+  });
+
   app.get('/api/financeiro/previsao-ia', async (req, res) => {
     try {
       const mes = req.query.mes as string | undefined;
