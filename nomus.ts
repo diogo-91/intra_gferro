@@ -1037,6 +1037,7 @@ export interface PedidoCanceladoNomus {
   numero: number;
   codigo: string;
   dataEmissao: string; // aaaa-mm-dd
+  cliente?: string; // nome no cadastro do Nomus; vazio se não veio
   vendedor: string;
   valorTotal: number;
   valorRecebido: number;
@@ -1069,8 +1070,15 @@ export async function lerPedidosCancelados(meses: string[], numerosDoPcp: number
   const doPeriodo = [...achados].filter(([numero, p]) => numero && meses.includes(emissaoIso(p).slice(0, 7)));
   if (!doPeriodo.length) return [];
 
-  const [vendedores, contas] = await Promise.all([getVendedores(), buscarContasDosPedidos(doPeriodo.map(([numero]) => numero))]);
+  const idsClientes = [...new Set(doPeriodo.flatMap(([, p]) => (p.idPessoaCliente != null ? [p.idPessoaCliente] : [])))];
+  const [vendedores, contas, clientes] = await Promise.all([
+    getVendedores(),
+    buscarContasDosPedidos(doPeriodo.map(([numero]) => numero)),
+    // Sem o nome do cliente a tela ainda funciona (mostra só o vendedor).
+    buscarLocalDasPessoas(idsClientes).catch((erro) => { console.error('[cancelados] nomes dos clientes:', erro?.message ?? erro); return []; }),
+  ]);
   const nomes = new Map(vendedores.map((v) => [v.id, v.nome || `Vendedor #${v.id}`]));
+  const nomesClientes = new Map<number, string>(clientes.map((c): [number, string] => [c.id, c.nome]));
   const recebido = new Map<number, number>();
   for (const c of contas) {
     const numero = Number(chaveCodigoPedido(c.descricaoLancamento) ?? 0);
@@ -1080,6 +1088,7 @@ export async function lerPedidosCancelados(meses: string[], numerosDoPcp: number
     numero,
     codigo: p.codigoPedido || `PD ${String(numero).padStart(5, '0')}`,
     dataEmissao: emissaoIso(p),
+    cliente: (p.idPessoaCliente != null && nomesClientes.get(p.idPessoaCliente)) || '',
     vendedor: (p.idPessoaVendedor != null && nomes.get(p.idPessoaVendedor)) || 'Sem vendedor',
     valorTotal: parseNum(p.valorTotal),
     valorRecebido: Math.round((recebido.get(numero) ?? 0) * 100) / 100,

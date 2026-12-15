@@ -16,6 +16,8 @@ export interface PedidoCancelado {
   dataEmissao: string; // aaaa-mm-dd
   dataCancelamento: string | null;
   origemData: OrigemData | null;
+  /** Nome do cliente; falta no retrato guardado antes de a tela mostrar o cliente. */
+  cliente?: string;
   vendedor: string;
   valorTotal: number;
   valorRecebido: number;

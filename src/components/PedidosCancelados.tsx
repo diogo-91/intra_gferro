@@ -63,7 +63,7 @@ export function PedidosCancelados() {
   const todas = useMemo(() => calcularCancelados(dados?.pedidos ?? []), [dados]);
   const linhas = useMemo(() => {
     const termo = busca.trim().toLocaleLowerCase('pt-BR');
-    return todas.filter((l) => (!mes || l.dataEmissao.startsWith(mes)) && (!termo || `${l.codigo} ${l.vendedor}`.toLocaleLowerCase('pt-BR').includes(termo)));
+    return todas.filter((l) => (!mes || l.dataEmissao.startsWith(mes)) && (!termo || `${l.codigo} ${l.cliente ?? ''} ${l.vendedor}`.toLocaleLowerCase('pt-BR').includes(termo)));
   }, [todas, mes, busca]);
   const total = useMemo(() => somarCancelados(linhas), [linhas]);
   const vendedores = useMemo(() => cancelamentosPorVendedor(linhas), [linhas]);
@@ -80,7 +80,7 @@ export function PedidosCancelados() {
     }
   };
 
-  const celulas = (l: LinhaCancelada) => [l.codigo, l.dataCancelamento ? formatDataIsoParaBr(l.dataCancelamento) : '—', brl(l.valorTotal), brl(l.valorRecebido), brl(l.comissao), negativo(l.saldoNegativo)];
+  const celulas = (l: LinhaCancelada) => [l.cliente ? `${l.codigo} · ${nomeBonito(l.cliente)}` : l.codigo, l.dataCancelamento ? formatDataIsoParaBr(l.dataCancelamento) : '—', brl(l.valorTotal), brl(l.valorRecebido), brl(l.comissao), negativo(l.saldoNegativo)];
   const rodape = () => ['TOTAL', `${total.pedidos} pedidos`, brl(total.valorTotal), brl(total.valorRecebido), brl(total.comissao), negativo(total.saldoNegativo)];
 
   /** Imprime só o relatório (sem o menu da intranet), por um quadro escondido. */
@@ -107,9 +107,9 @@ export function PedidosCancelados() {
     const esc = (s: string) => (/[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
     const num = (n: number) => n.toFixed(2).replace('.', ',');
     const tabela = [
-      [...CABECALHO, 'Vendedor', 'Emissão'],
-      ...linhas.map((l) => [l.codigo, l.dataCancelamento ? formatDataIsoParaBr(l.dataCancelamento) : '', num(l.valorTotal), num(l.valorRecebido), num(l.comissao), num(-l.saldoNegativo), nomeBonito(l.vendedor), formatDataIsoParaBr(l.dataEmissao)]),
-      ['TOTAL', '', num(total.valorTotal), num(total.valorRecebido), num(total.comissao), num(-total.saldoNegativo), '', ''],
+      [...CABECALHO, 'Cliente', 'Vendedor', 'Emissão'],
+      ...linhas.map((l) => [l.codigo, l.dataCancelamento ? formatDataIsoParaBr(l.dataCancelamento) : '', num(l.valorTotal), num(l.valorRecebido), num(l.comissao), num(-l.saldoNegativo), l.cliente ? nomeBonito(l.cliente) : '', nomeBonito(l.vendedor), formatDataIsoParaBr(l.dataEmissao)]),
+      ['TOTAL', '', num(total.valorTotal), num(total.valorRecebido), num(total.comissao), num(-total.saldoNegativo), '', '', ''],
     ];
     const url = URL.createObjectURL(new Blob(['﻿' + tabela.map((l) => l.map(esc).join(';')).join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: `pedidos-cancelados-${mes || 'periodo'}.csv` });
@@ -149,7 +149,7 @@ export function PedidosCancelados() {
         {(dados?.meses ?? []).map((m) => <button key={m} type="button" onClick={() => setMes(m)} aria-pressed={mes === m} className={chip(mes === m)}>{nomeDoMes(m)}</button>)}
         <label className="ml-auto flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2">
           <Search className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Pedido ou vendedor" aria-label="Buscar pedido ou vendedor" className="w-44 bg-transparent text-xs outline-none" />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Pedido, cliente ou vendedor" aria-label="Buscar pedido, cliente ou vendedor" className="w-52 bg-transparent text-xs outline-none" />
         </label>
         {dados?.atualizadoEm && <span className="inline-flex items-center gap-1.5 text-[11px] text-neutral-400">lido em {hora(dados.atualizadoEm)}{dados.atualizando && <><Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> atualizando…</>}</span>}
       </div>
@@ -177,7 +177,7 @@ export function PedidosCancelados() {
               <tbody className="divide-y divide-neutral-100">
                 {linhas.map((l) => (
                   <tr key={l.numero} className="hover:bg-yellow-50/50">
-                    <td className="px-3 py-2"><b className="text-neutral-900">{l.codigo}</b><span className="block text-[11px] text-neutral-400">{nomeBonito(l.vendedor)} · emitido {formatDataIsoParaBr(l.dataEmissao)}</span></td>
+                    <td className="px-3 py-2"><b className="text-neutral-900">{l.codigo}</b><span className="block text-[11px] text-neutral-400">{l.cliente ? `${nomeBonito(l.cliente)} · vendedor ` : 'vendedor '}{nomeBonito(l.vendedor)} · emitido {formatDataIsoParaBr(l.dataEmissao)}</span></td>
                     <td className="px-3 py-2">
                       <input type="date" key={l.dataCancelamento ?? ''} defaultValue={l.dataCancelamento ?? ''} aria-label={`Data de cancelamento do ${l.codigo}`}
                         onBlur={(e) => { const nova = e.target.value; if (nova !== (l.dataCancelamento ?? '') && (nova === '' || nova >= '2020-01-01')) void salvarData(l.numero, nova || null); }}

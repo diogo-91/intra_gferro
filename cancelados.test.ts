@@ -48,3 +48,8 @@ test('data de cancelamento: digitada vale mais que a do PCP, que vale mais que o
     await rm(pasta, { recursive: true, force: true });
   }
 });
+
+test('o nome do cliente segue junto com o pedido', () => {
+  const [l] = calcularCancelados([{ ...pedido(2693, { cliente: 'VITORIA MAYARA DE OLIVEIRA' }), dataCancelamento: null, origemData: null }]);
+  assert.equal(l.cliente, 'VITORIA MAYARA DE OLIVEIRA');
+});
