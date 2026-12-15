@@ -1043,6 +1043,8 @@ export interface PedidoCanceladoNomus {
   valorRecebido: number;
   /** O que as parcelas do pedido deixaram de receber (valor da parcela − recebido). Ausente no retrato antigo. */
   diferenca?: number;
+  /** Quanto foi cadastrado nos recebíveis (soma do valor das parcelas, sem as anuladas). Ausente no retrato antigo. */
+  valorCadastrado?: number;
   valorFrete: number;
 }
 
@@ -1083,12 +1085,14 @@ export async function lerPedidosCancelados(meses: string[], numerosDoPcp: number
   const nomesClientes = new Map<number, string>(clientes.map((c): [number, string] => [c.id, c.nome]));
   const recebido = new Map<number, number>();
   const diferenca = new Map<number, number>();
+  const cadastrado = new Map<number, number>();
   for (const c of contas) {
     const numero = Number(chaveCodigoPedido(c.descricaoLancamento) ?? 0);
     recebido.set(numero, (recebido.get(numero) ?? 0) + c.recebido);
     // Parcela baixada sem entrar dinheiro nenhum foi anulada: não é falta. As demais contam o valor − o que entrou.
     const anulada = c.quitada && c.recebido === 0;
     diferenca.set(numero, (diferenca.get(numero) ?? 0) + (anulada ? 0 : Math.max(0, c.valor - c.recebido)));
+    cadastrado.set(numero, (cadastrado.get(numero) ?? 0) + (anulada ? 0 : c.valor));
   }
   return doPeriodo.map(([numero, p]) => ({
     numero,
@@ -1099,6 +1103,7 @@ export async function lerPedidosCancelados(meses: string[], numerosDoPcp: number
     valorTotal: parseNum(p.valorTotal),
     valorRecebido: Math.round((recebido.get(numero) ?? 0) * 100) / 100,
     diferenca: Math.round((diferenca.get(numero) ?? 0) * 100) / 100,
+    valorCadastrado: Math.round((cadastrado.get(numero) ?? 0) * 100) / 100,
     valorFrete: valorFretesEOutrosPedido(p),
   }));
 }

@@ -25,6 +25,8 @@ export interface PedidoCancelado {
   valorFrete: number;
   /** O que as parcelas deixaram de receber. Falta no retrato guardado antes desta regra: vale valor do pedido − recebido. */
   diferenca?: number;
+  /** Quanto foi cadastrado nos recebíveis (parcelas). Falta no retrato antigo: vale o valor do pedido. */
+  valorCadastrado?: number;
 }
 
 export interface LinhaCancelada extends PedidoCancelado {
@@ -56,6 +58,7 @@ export function somarCancelados(linhas: LinhaCancelada[]) {
     pedidos: linhas.length,
     comRecebimento: linhas.filter((l) => l.valorRecebido > 0).length,
     valorTotal: soma((l) => l.valorTotal),
+    valorCadastrado: soma((l) => l.valorCadastrado ?? l.valorTotal),
     valorRecebido: soma((l) => l.valorRecebido),
     comissao: soma((l) => l.comissao),
     saldoNegativo: soma((l) => l.saldoNegativo),

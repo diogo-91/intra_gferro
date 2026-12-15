@@ -27,7 +27,7 @@ const nomeDoMes = (mes: string) => {
 };
 const ORIGEM: Record<OrigemData, string> = { informada: 'informada aqui', pcp: 'registro do PCP', intranet: 'vista pela intranet' };
 const escaparHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const CABECALHO = ['Pedido', 'Data de cancelamento', 'Valor do pedido', 'Valor recebido', 'Comissão', 'Saldo negativo'];
+const CABECALHO = ['Pedido', 'Data de cancelamento', 'Pago pelo cliente', 'Cadastrado nos recebíveis', 'Comissão', 'Saldo negativo'];
 
 let ultima: Resposta | null = null; // ao voltar para a tela ela aparece na hora e atualiza por baixo
 
@@ -92,8 +92,8 @@ export function PedidosCancelados() {
     }
   };
 
-  const celulas = (l: LinhaCancelada) => [l.cliente ? `${l.codigo} · ${nomeBonito(l.cliente)}` : l.codigo, l.dataCancelamento ? formatDataIsoParaBr(l.dataCancelamento) : '—', brl(l.valorTotal), brl(l.valorRecebido), brl(l.comissao), negativo(l.saldoNegativo)];
-  const rodape = () => ['TOTAL', `${total.pedidos} pedidos`, brl(total.valorTotal), brl(total.valorRecebido), brl(total.comissao), negativo(total.saldoNegativo)];
+  const celulas = (l: LinhaCancelada) => [l.cliente ? `${l.codigo} · ${nomeBonito(l.cliente)}` : l.codigo, l.dataCancelamento ? formatDataIsoParaBr(l.dataCancelamento) : '—', brl(l.valorRecebido), brl(l.valorCadastrado ?? l.valorTotal), brl(l.comissao), negativo(l.saldoNegativo)];
+  const rodape = () => ['TOTAL', `${total.pedidos} pedidos`, brl(total.valorRecebido), brl(total.valorCadastrado), brl(total.comissao), negativo(total.saldoNegativo)];
 
   /** Imprime só o relatório (sem o menu da intranet), por um quadro escondido. */
   const imprimir = () => {
@@ -120,8 +120,8 @@ export function PedidosCancelados() {
     const num = (n: number) => n.toFixed(2).replace('.', ',');
     const tabela = [
       [...CABECALHO, 'Cliente', 'Vendedor', 'Emissão'],
-      ...linhas.map((l) => [l.codigo, l.dataCancelamento ? formatDataIsoParaBr(l.dataCancelamento) : '', num(l.valorTotal), num(l.valorRecebido), num(l.comissao), num(-l.saldoNegativo), l.cliente ? nomeBonito(l.cliente) : '', nomeBonito(l.vendedor), formatDataIsoParaBr(l.dataEmissao)]),
-      ['TOTAL', '', num(total.valorTotal), num(total.valorRecebido), num(total.comissao), num(-total.saldoNegativo), '', '', ''],
+      ...linhas.map((l) => [l.codigo, l.dataCancelamento ? formatDataIsoParaBr(l.dataCancelamento) : '', num(l.valorRecebido), num(l.valorCadastrado ?? l.valorTotal), num(l.comissao), num(-l.saldoNegativo), l.cliente ? nomeBonito(l.cliente) : '', nomeBonito(l.vendedor), formatDataIsoParaBr(l.dataEmissao)]),
+      ['TOTAL', '', num(total.valorRecebido), num(total.valorCadastrado), num(total.comissao), num(-total.saldoNegativo), '', '', ''],
     ];
     const url = URL.createObjectURL(new Blob(['﻿' + tabela.map((l) => l.map(esc).join(';')).join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: `pedidos-cancelados-${mes || 'periodo'}.csv` });
@@ -146,7 +146,7 @@ export function PedidosCancelados() {
           <div>
             <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500">Dashboard › Financeiro › <b className="text-neutral-900">Cancelados</b></span>
             <h1 className="text-[22px] font-black leading-tight tracking-tight text-neutral-900">Pedidos cancelados</h1>
-            <p className="mt-1 max-w-3xl text-xs leading-snug text-neutral-500">Pedidos emitidos no mês atual e nos dois anteriores que foram cancelados. Saldo negativo = só a diferença entre o valor das parcelas e o que entrou (ex.: parcela de R$ 500 com R$ 430 recebidos = R$ 70) + comissão (regra da tela Comissões).</p>
+            <p className="mt-1 max-w-3xl text-xs leading-snug text-neutral-500">Pedidos emitidos no mês atual e nos dois anteriores que foram cancelados. Saldo negativo = só a diferença entre o que foi cadastrado nos recebíveis e o que o cliente pagou (ex.: parcela de R$ 500 com R$ 430 recebidos = R$ 70) + comissão (regra da tela Comissões).</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -175,8 +175,8 @@ export function PedidosCancelados() {
         <>
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Indicadores">
             <div className={cartao}><span className={rotulo}>Pedidos cancelados</span><strong className={valor}>{total.pedidos}</strong><small className="text-[11px] text-neutral-400">{total.comRecebimento} com dinheiro recebido</small></div>
-            <div className={cartao}><span className={rotulo}>Valor dos pedidos</span><strong className={valor}>{brl(total.valorTotal)}</strong><small className="text-[11px] text-neutral-400">o que deixou de ser vendido</small></div>
-            <div className={cartao}><span className={rotulo}>Valor recebido</span><strong className={valor}>{brl(total.valorRecebido)}</strong><small className="text-[11px] text-neutral-400">pago pelos clientes</small></div>
+            <div className={cartao}><span className={rotulo}>Pago pelo cliente</span><strong className={valor}>{brl(total.valorRecebido)}</strong><small className="text-[11px] text-neutral-400">o que entrou nos recebíveis</small></div>
+            <div className={cartao}><span className={rotulo}>Cadastrado nos recebíveis</span><strong className={valor}>{brl(total.valorCadastrado)}</strong><small className="text-[11px] text-neutral-400">soma das parcelas</small></div>
             <div className={cartao}><span className={rotulo}>Comissão</span><strong className={valor}>{brl(total.comissao)}</strong><small className="text-[11px] text-neutral-400">recebido e frete</small></div>
             <div className={`${cartao} border-red-200 bg-red-50/60`}><span className="text-[10.5px] font-extrabold uppercase tracking-wide text-red-700">Saldo negativo</span><strong className="mt-1 block text-2xl font-black tabular-nums text-red-700">{negativo(total.saldoNegativo)}</strong><small className="text-[11px] text-neutral-500">diferença das parcelas + comissão</small></div>
           </section>
@@ -196,8 +196,8 @@ export function PedidosCancelados() {
                         className="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-xs tabular-nums focus:border-yellow-400 focus:outline-none" />
                       <span className="block text-[10.5px] text-neutral-400">{l.origemData ? ORIGEM[l.origemData] : 'sem registro: preencha'}</span>
                     </td>
-                    <td className={td}>{brl(l.valorTotal)}</td>
                     <td className={td}>{brl(l.valorRecebido)}</td>
+                    <td className={td}>{brl(l.valorCadastrado ?? l.valorTotal)}</td>
                     <td className={td}>{brl(l.comissao)}</td>
                     <td className={`${td} font-bold text-red-700`}>{negativo(l.saldoNegativo)}</td>
                   </tr>
@@ -206,7 +206,7 @@ export function PedidosCancelados() {
               </tbody>
               {linhas.length > 0 && (
                 <tfoot className="border-t-2 border-neutral-200 bg-neutral-50 font-black text-neutral-900">
-                  <tr><td className="px-3 py-2.5">TOTAL</td><td className="px-3 py-2.5">{total.pedidos} pedidos</td><td className={td}>{brl(total.valorTotal)}</td><td className={td}>{brl(total.valorRecebido)}</td><td className={td}>{brl(total.comissao)}</td><td className={`${td} text-red-700`}>{negativo(total.saldoNegativo)}</td></tr>
+                  <tr><td className="px-3 py-2.5">TOTAL</td><td className="px-3 py-2.5">{total.pedidos} pedidos</td><td className={td}>{brl(total.valorRecebido)}</td><td className={td}>{brl(total.valorCadastrado)}</td><td className={td}>{brl(total.comissao)}</td><td className={`${td} text-red-700`}>{negativo(total.saldoNegativo)}</td></tr>
                 </tfoot>
               )}
             </table>
@@ -226,11 +226,11 @@ export function PedidosCancelados() {
               <h2 className="px-3 pt-3 text-sm font-black text-neutral-900">Por vendedor</h2>
               <table className="mt-2 w-full text-xs">
                 <thead className="border-b border-neutral-200 text-[10.5px] uppercase tracking-wide text-neutral-500">
-                  <tr><th className="px-3 py-2 text-left">Vendedor</th><th className="px-3 py-2 text-right">Pedidos</th><th className="px-3 py-2 text-right">Valor dos pedidos</th><th className="px-3 py-2 text-right">Valor recebido</th><th className="px-3 py-2 text-right">Comissão</th><th className="px-3 py-2 text-right">Saldo negativo</th></tr>
+                  <tr><th className="px-3 py-2 text-left">Vendedor</th><th className="px-3 py-2 text-right">Pedidos</th><th className="px-3 py-2 text-right">Pago pelo cliente</th><th className="px-3 py-2 text-right">Cadastrado nos recebíveis</th><th className="px-3 py-2 text-right">Comissão</th><th className="px-3 py-2 text-right">Saldo negativo</th></tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
                   {vendedores.map((v) => (
-                    <tr key={v.vendedor}><td className="px-3 py-2 font-bold text-neutral-900">{nomeBonito(v.vendedor)}</td><td className={td}>{v.pedidos}</td><td className={td}>{brl(v.valorTotal)}</td><td className={td}>{brl(v.valorRecebido)}</td><td className={td}>{brl(v.comissao)}</td><td className={`${td} font-bold text-red-700`}>{negativo(v.saldoNegativo)}</td></tr>
+                    <tr key={v.vendedor}><td className="px-3 py-2 font-bold text-neutral-900">{nomeBonito(v.vendedor)}</td><td className={td}>{v.pedidos}</td><td className={td}>{brl(v.valorRecebido)}</td><td className={td}>{brl(v.valorCadastrado)}</td><td className={td}>{brl(v.comissao)}</td><td className={`${td} font-bold text-red-700`}>{negativo(v.saldoNegativo)}</td></tr>
                   ))}
                 </tbody>
               </table>

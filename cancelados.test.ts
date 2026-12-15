@@ -85,3 +85,8 @@ test('saldo negativo é só a diferença das parcelas + comissão: o que nunca v
   // retrato antigo, sem a diferença: continua valendo valor do pedido − recebido
   assert.equal(sem({ valorTotal: 1000, valorRecebido: 400 }).saldoNegativo, 608);
 });
+
+test('o total do cadastrado nos recebíveis soma as parcelas; sem ele (retrato antigo) vale o valor do pedido', () => {
+  const l = (extra: Partial<PedidoCancelado>) => ({ ...calcularCancelados([{ ...pedido(1, extra), dataCancelamento: null, origemData: null }])[0] });
+  assert.equal(somarCancelados([l({ valorCadastrado: 500 }), l({ valorTotal: 300 })]).valorCadastrado, 800);
+});
