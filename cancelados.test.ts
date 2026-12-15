@@ -8,7 +8,7 @@ import { calcularCancelados, mesesDoPeriodo, somarCancelados, type PedidoCancela
 
 const pedido = (numero: number, extra: Partial<PedidoCancelado> = {}) => ({ numero, codigo: `PD 0${numero}`, dataEmissao: '2026-11-04', vendedor: 'ANA', valorTotal: 6980, valorRecebido: 3490, valorFrete: 150, ...extra });
 
-test('comissão pela regra da tela Comissões e saldo negativo = não recebido + comissão', () => {
+test('comissão pela regra da tela Comissões e saldo negativo = diferença das parcelas + comissão', () => {
   const [l] = calcularCancelados([{ ...pedido(2350), dataCancelamento: null, origemData: null }]);
   assert.equal(l.comissao, 83.3); // 2% de 3.490 + 13,50 do frete de 150
   assert.equal(l.saldoNegativo, 3573.3);
@@ -72,4 +72,16 @@ test('pedido removido da tela sai da lista e dos totais, aparece em "removidos" 
   } finally {
     await rm(pasta, { recursive: true, force: true });
   }
+});
+
+test('saldo negativo é só a diferença das parcelas + comissão: o que nunca virou parcela não entra', () => {
+  const sem = (extra: Partial<PedidoCancelado>) => calcularCancelados([{ ...pedido(9, { valorFrete: 0, ...extra }), dataCancelamento: null, origemData: null }])[0];
+  // parcela de 500 com 430 recebidos: 70 + 2% de 430 (comissão)
+  const a = sem({ valorTotal: 500, valorRecebido: 430, diferenca: 70 });
+  assert.equal(a.comissao, 8.6);
+  assert.equal(a.saldoNegativo, 78.6);
+  // pedido de 330 mil sem nenhuma parcela lançada: não há diferença
+  assert.equal(sem({ valorTotal: 330000, valorRecebido: 0, diferenca: 0 }).saldoNegativo, 0);
+  // retrato antigo, sem a diferença: continua valendo valor do pedido − recebido
+  assert.equal(sem({ valorTotal: 1000, valorRecebido: 400 }).saldoNegativo, 608);
 });

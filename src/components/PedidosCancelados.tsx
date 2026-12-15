@@ -146,7 +146,7 @@ export function PedidosCancelados() {
           <div>
             <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500">Dashboard › Financeiro › <b className="text-neutral-900">Cancelados</b></span>
             <h1 className="text-[22px] font-black leading-tight tracking-tight text-neutral-900">Pedidos cancelados</h1>
-            <p className="mt-1 max-w-3xl text-xs leading-snug text-neutral-500">Pedidos emitidos no mês atual e nos dois anteriores que foram cancelados. Saldo negativo = valor do pedido − valor recebido + comissão (regra da tela Comissões).</p>
+            <p className="mt-1 max-w-3xl text-xs leading-snug text-neutral-500">Pedidos emitidos no mês atual e nos dois anteriores que foram cancelados. Saldo negativo = só a diferença entre o valor das parcelas e o que entrou (ex.: parcela de R$ 500 com R$ 430 recebidos = R$ 70) + comissão (regra da tela Comissões).</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -178,7 +178,7 @@ export function PedidosCancelados() {
             <div className={cartao}><span className={rotulo}>Valor dos pedidos</span><strong className={valor}>{brl(total.valorTotal)}</strong><small className="text-[11px] text-neutral-400">o que deixou de ser vendido</small></div>
             <div className={cartao}><span className={rotulo}>Valor recebido</span><strong className={valor}>{brl(total.valorRecebido)}</strong><small className="text-[11px] text-neutral-400">pago pelos clientes</small></div>
             <div className={cartao}><span className={rotulo}>Comissão</span><strong className={valor}>{brl(total.comissao)}</strong><small className="text-[11px] text-neutral-400">recebido e frete</small></div>
-            <div className={`${cartao} border-red-200 bg-red-50/60`}><span className="text-[10.5px] font-extrabold uppercase tracking-wide text-red-700">Saldo negativo</span><strong className="mt-1 block text-2xl font-black tabular-nums text-red-700">{negativo(total.saldoNegativo)}</strong><small className="text-[11px] text-neutral-500">não recebido + comissão</small></div>
+            <div className={`${cartao} border-red-200 bg-red-50/60`}><span className="text-[10.5px] font-extrabold uppercase tracking-wide text-red-700">Saldo negativo</span><strong className="mt-1 block text-2xl font-black tabular-nums text-red-700">{negativo(total.saldoNegativo)}</strong><small className="text-[11px] text-neutral-500">diferença das parcelas + comissão</small></div>
           </section>
 
           <section className="overflow-x-auto rounded-2xl border border-neutral-200 bg-white">

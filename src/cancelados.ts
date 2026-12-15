@@ -1,7 +1,8 @@
 // Dashboard > Financeiro > Cancelados: as contas dos pedidos cancelados, iguais na tela e nos testes.
 //
 //  - Comissão: a mesma regra da tela Comissões (% do valor recebido + comissão de frete por faixa).
-//  - Saldo negativo: o que faltou receber do valor do pedido + a comissão.
+//  - Saldo negativo: só a diferença entre o valor das parcelas e o que entrou (parcela de R$ 500 com R$ 430 recebidos = R$ 70)
+//    + a comissão. O que nunca foi lançado em parcela não conta.
 //  - O período é o mês atual e os dois anteriores, pela data de emissão do pedido (como nas Comissões): o Nomus não
 //    guarda quando o pedido foi cancelado.
 
@@ -22,6 +23,8 @@ export interface PedidoCancelado {
   valorTotal: number;
   valorRecebido: number;
   valorFrete: number;
+  /** O que as parcelas deixaram de receber. Falta no retrato guardado antes desta regra: vale valor do pedido − recebido. */
+  diferenca?: number;
 }
 
 export interface LinhaCancelada extends PedidoCancelado {
@@ -42,7 +45,7 @@ export function calcularCancelados(pedidos: PedidoCancelado[]): LinhaCancelada[]
   return pedidos
     .map((p): LinhaCancelada => {
       const comissao = centavos(p.valorRecebido * (TAXAS_ESPECIAIS[p.vendedor] ?? TAXA_COMISSAO_PADRAO) + comissaoDoFrete(p.valorFrete));
-      return { ...p, comissao, saldoNegativo: centavos(Math.max(0, p.valorTotal - p.valorRecebido) + comissao) };
+      return { ...p, comissao, saldoNegativo: centavos((p.diferenca ?? Math.max(0, p.valorTotal - p.valorRecebido)) + comissao) };
     })
     .sort((a, b) => b.dataEmissao.localeCompare(a.dataEmissao) || b.numero - a.numero);
 }
