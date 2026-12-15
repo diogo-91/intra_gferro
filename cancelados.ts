@@ -9,7 +9,7 @@ import { mkdir, readFile, rename, writeFile } from 'fs/promises';
 import path from 'path';
 import { lerPedidosCancelados, type PedidoCanceladoNomus } from './nomus';
 import { obterCancelamentosPcp } from './prazoGferro';
-import { mesesDoPeriodo, type PedidoCancelado } from './src/cancelados';
+import { mesesDoPeriodo, semValor, type PedidoCancelado } from './src/cancelados';
 
 export class ErroCancelados extends Error {
   constructor(mensagem: string, public readonly status = 400) {
@@ -27,6 +27,8 @@ export interface RespostaCancelados {
   pedidos: PedidoCancelado[];
   /** Pedidos que o financeiro tirou da tela: não entram na lista, nos totais, no CSV nem na impressão. */
   removidos: Array<{ numero: number; codigo: string; por: string; em: string }>;
+  /** Cancelados sem dinheiro nenhum (nada pago, nada cadastrado): ocultos da lista e dos totais. */
+  semValor: string[];
 }
 
 interface Retrato { atualizadoEm: number; pedidos: PedidoCanceladoNomus[]; datasPcp: Record<string, string>; semPcp: boolean }
@@ -36,6 +38,8 @@ interface Datas {
   vistos: Record<string, string | null>;
   /** Pedidos tirados da tela (cancelamento que não conta). Ausente nos arquivos antigos. */
   removidos?: Record<string, { por: string; em: string }>;
+  /** Valor cadastrado nos recebíveis, digitado na tela (o Nomus não traz o que o financeiro cadastrou de fato). */
+  cadastrados?: Record<string, { valor: number; por: string; em: string }>;
 }
 
 export interface FontesCancelados {
@@ -105,25 +109,29 @@ export function criarCancelados(fontes: FontesCancelados = FONTES) {
     const atual = await carregarRetrato();
     const meses = mesesDoPeriodo(fontes.hoje());
     if (!atual || Date.now() - atual.atualizadoEm > VALIDADE_MS) emSegundoPlano();
-    if (!atual) return { meses, atualizadoEm: null, carregando: true, atualizando: true, avisos: [], pedidos: [], removidos: [] };
+    if (!atual) return { meses, atualizadoEm: null, carregando: true, atualizando: true, avisos: [], pedidos: [], removidos: [], semValor: [] };
     const guardadas = await carregarDatas();
     const tirados = guardadas.removidos ?? {};
     const doPeriodo = atual.pedidos.filter((p) => meses.includes(p.dataEmissao.slice(0, 7)));
-    const pedidos = doPeriodo
+    const cadastrados = guardadas.cadastrados ?? {};
+    const todos = doPeriodo
       .filter((p) => !(p.numero in tirados))
       .map((p): PedidoCancelado => {
         const informada = guardadas.informadas[p.numero]?.data;
         const pcp = atual.datasPcp[p.numero];
         const vista = guardadas.vistos[p.numero];
         const [dataCancelamento, origemData] = informada ? [informada, 'informada' as const] : pcp ? [pcp, 'pcp' as const] : vista ? [vista, 'intranet' as const] : [null, null];
-        return { ...p, dataCancelamento, origemData };
+        const digitado = cadastrados[p.numero]?.valor;
+        return { ...p, valorCadastrado: digitado ?? p.valorCadastrado, cadastradoInformado: digitado !== undefined, dataCancelamento, origemData };
       });
+    const pedidos = todos.filter((p) => !semValor(p));
     return {
       meses,
       atualizadoEm: new Date(atual.atualizadoEm).toISOString(),
       ...(leitura ? { atualizando: true } : {}),
       avisos: atual.semPcp ? ['O PCP não respondeu na última leitura: cancelamentos marcados só lá podem estar faltando.'] : [],
       pedidos,
+      semValor: todos.filter(semValor).map((p) => p.codigo),
       removidos: doPeriodo.filter((p) => p.numero in tirados).map((p) => ({ numero: p.numero, codigo: p.codigo, ...tirados[p.numero] })),
     };
   }
@@ -135,6 +143,17 @@ export function criarCancelados(fontes: FontesCancelados = FONTES) {
     const guardadas = await carregarDatas();
     if (data === null) delete guardadas.informadas[numero as number];
     else guardadas.informadas[numero as number] = { data: data as string, por: usuario, em: new Date().toISOString() };
+    await gravarJson(arquivoDatas(), () => datas);
+  }
+
+  /** Valor cadastrado nos recebíveis, digitado na tela; null volta para a soma das parcelas. */
+  async function informarCadastrado(numero: unknown, valor: unknown, usuario: string): Promise<void> {
+    if (!Number.isInteger(numero) || (numero as number) <= 0) throw new ErroCancelados('Pedido inválido.');
+    if (valor !== null && (typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0 || valor > 10_000_000)) throw new ErroCancelados('Informe um valor válido, de zero para cima.');
+    const guardadas = await carregarDatas();
+    guardadas.cadastrados ??= {};
+    if (valor === null) delete guardadas.cadastrados[numero as number];
+    else guardadas.cadastrados[numero as number] = { valor: Math.round((valor as number) * 100) / 100, por: usuario, em: new Date().toISOString() };
     await gravarJson(arquivoDatas(), () => datas);
   }
 
@@ -155,7 +174,7 @@ export function criarCancelados(fontes: FontesCancelados = FONTES) {
     setTimeout(ciclo, 45_000).unref();
   }
 
-  return { montar, atualizar, informarData, removerDaTela, iniciar };
+  return { montar, atualizar, informarData, informarCadastrado, removerDaTela, iniciar };
 }
 
 export const cancelados = criarCancelados();

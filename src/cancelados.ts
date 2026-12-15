@@ -1,8 +1,8 @@
 // Dashboard > Financeiro > Cancelados: as contas dos pedidos cancelados, iguais na tela e nos testes.
 //
 //  - Comissão: a mesma regra da tela Comissões (% do valor recebido + comissão de frete por faixa).
-//  - Saldo negativo: só a diferença entre o valor das parcelas e o que entrou (parcela de R$ 500 com R$ 430 recebidos = R$ 70)
-//    + a comissão. O que nunca foi lançado em parcela não conta.
+//  - Saldo negativo: só a diferença entre o que o cliente pagou e o que foi cadastrado nos recebíveis (pagou R$ 500, cadastrado
+//    R$ 430 = R$ 70) + a comissão. O cadastrado é informado na tela, pedido a pedido; sem ele não há diferença.
 //  - O período é o mês atual e os dois anteriores, pela data de emissão do pedido (como nas Comissões): o Nomus não
 //    guarda quando o pedido foi cancelado.
 
@@ -23,10 +23,10 @@ export interface PedidoCancelado {
   valorTotal: number;
   valorRecebido: number;
   valorFrete: number;
-  /** O que as parcelas deixaram de receber. Falta no retrato guardado antes desta regra: vale valor do pedido − recebido. */
-  diferenca?: number;
-  /** Quanto foi cadastrado nos recebíveis (parcelas). Falta no retrato antigo: vale o valor do pedido. */
+  /** Quanto foi cadastrado nos recebíveis: o informado na tela ou, sem ele, a soma das parcelas (retrato antigo: o valor do pedido). */
   valorCadastrado?: number;
+  /** O valor cadastrado foi digitado na tela (só ele gera diferença no saldo negativo). */
+  cadastradoInformado?: boolean;
 }
 
 export interface LinhaCancelada extends PedidoCancelado {
@@ -43,11 +43,15 @@ export function mesesDoPeriodo(hoje: string): string[] {
   return [2, 1, 0].map((atras) => new Date(Date.UTC(ano, mes - 1 - atras, 1)).toISOString().slice(0, 7));
 }
 
+/** Cancelado sem dinheiro nenhum: não entrou nada e não há nada cadastrado nos recebíveis. Some da tela. */
+export const semValor = (p: PedidoCancelado) => p.valorRecebido < 1 && (p.valorCadastrado ?? p.valorTotal) < 1;
+
 export function calcularCancelados(pedidos: PedidoCancelado[]): LinhaCancelada[] {
   return pedidos
     .map((p): LinhaCancelada => {
       const comissao = centavos(p.valorRecebido * (TAXAS_ESPECIAIS[p.vendedor] ?? TAXA_COMISSAO_PADRAO) + comissaoDoFrete(p.valorFrete));
-      return { ...p, comissao, saldoNegativo: centavos((p.diferenca ?? Math.max(0, p.valorTotal - p.valorRecebido)) + comissao) };
+      const diferenca = p.cadastradoInformado ? Math.max(0, p.valorRecebido - (p.valorCadastrado ?? 0)) : 0;
+      return { ...p, comissao, saldoNegativo: centavos(diferenca + comissao) };
     })
     .sort((a, b) => b.dataEmissao.localeCompare(a.dataEmissao) || b.numero - a.numero);
 }

@@ -11,10 +11,8 @@ const pedido = (numero: number, extra: Partial<PedidoCancelado> = {}) => ({ nume
 test('comissão pela regra da tela Comissões e saldo negativo = diferença das parcelas + comissão', () => {
   const [l] = calcularCancelados([{ ...pedido(2350), dataCancelamento: null, origemData: null }]);
   assert.equal(l.comissao, 83.3); // 2% de 3.490 + 13,50 do frete de 150
-  assert.equal(l.saldoNegativo, 3573.3);
-  assert.equal(somarCancelados([l, l]).saldoNegativo, 7146.6);
-  const [aMais] = calcularCancelados([{ ...pedido(1, { valorTotal: 100, valorRecebido: 120, valorFrete: 0 }), dataCancelamento: null, origemData: null }]);
-  assert.equal(aMais.saldoNegativo, 2.4); // recebido acima do pedido não abate a comissão
+  assert.equal(l.saldoNegativo, 83.3); // sem valor cadastrado informado não há diferença: só a comissão
+  assert.equal(somarCancelados([l, l]).saldoNegativo, 166.6);
 });
 
 test('o período é o mês atual e os dois anteriores, inclusive na virada do ano', () => {
@@ -74,16 +72,41 @@ test('pedido removido da tela sai da lista e dos totais, aparece em "removidos" 
   }
 });
 
-test('saldo negativo é só a diferença das parcelas + comissão: o que nunca virou parcela não entra', () => {
-  const sem = (extra: Partial<PedidoCancelado>) => calcularCancelados([{ ...pedido(9, { valorFrete: 0, ...extra }), dataCancelamento: null, origemData: null }])[0];
-  // parcela de 500 com 430 recebidos: 70 + 2% de 430 (comissão)
-  const a = sem({ valorTotal: 500, valorRecebido: 430, diferenca: 70 });
-  assert.equal(a.comissao, 8.6);
-  assert.equal(a.saldoNegativo, 78.6);
-  // pedido de 330 mil sem nenhuma parcela lançada: não há diferença
-  assert.equal(sem({ valorTotal: 330000, valorRecebido: 0, diferenca: 0 }).saldoNegativo, 0);
-  // retrato antigo, sem a diferença: continua valendo valor do pedido − recebido
-  assert.equal(sem({ valorTotal: 1000, valorRecebido: 400 }).saldoNegativo, 608);
+test('saldo negativo é só pago − cadastrado + comissão, com o cadastrado informado na tela', () => {
+  const calc = (extra: Partial<PedidoCancelado>) => calcularCancelados([{ ...pedido(9, { valorFrete: 0, ...extra }), dataCancelamento: null, origemData: null }])[0];
+  // pagou 500, cadastrado 430: 70 + 2% de 500
+  const a = calc({ valorRecebido: 500, valorCadastrado: 430, cadastradoInformado: true });
+  assert.equal(a.comissao, 10);
+  assert.equal(a.saldoNegativo, 80);
+  // cadastrado igual ou maior que o pago: só a comissão
+  assert.equal(calc({ valorRecebido: 500, valorCadastrado: 500, cadastradoInformado: true }).saldoNegativo, 10);
+  assert.equal(calc({ valorRecebido: 500, valorCadastrado: 900, cadastradoInformado: true }).saldoNegativo, 10);
+  // soma das parcelas (não informado): não gera diferença
+  assert.equal(calc({ valorRecebido: 500, valorCadastrado: 100 }).saldoNegativo, 10);
+});
+
+test('valor cadastrado informado na tela vale mais que a soma das parcelas, e a diferença some ao apagar', async () => {
+  const pasta = await mkdtemp(path.join(os.tmpdir(), 'cancelados-'));
+  const c = criarCancelados({ nomus: async () => [pedido(1, { valorRecebido: 500, valorCadastrado: 500 }), pedido(2, { valorRecebido: 0, valorTotal: 330, valorCadastrado: 0 }), pedido(3, { valorRecebido: 0.07, valorTotal: 0.07, valorCadastrado: 0 })], pcp: async () => new Map(), hoje: () => '2026-12-14', pasta: () => pasta });
+  try {
+    await c.atualizar();
+    // 2 e 3 não têm dinheiro nenhum (nada pago, nada cadastrado): ficam fora da lista
+    let r = await c.montar();
+    assert.deepEqual(r.pedidos.map((p) => p.numero), [1]);
+    assert.deepEqual(r.semValor, ['PD 02', 'PD 03']);
+    await c.informarCadastrado(1, 430, 'Teste');
+    r = await c.montar();
+    assert.deepEqual([r.pedidos[0].valorCadastrado, r.pedidos[0].cadastradoInformado], [430, true]);
+    assert.equal(calcularCancelados(r.pedidos)[0].saldoNegativo, 93.5); // 70 de diferença + 10 (2% de 500) + 13,50 do frete de 150
+    await c.informarCadastrado(2, 120.5, 'Teste'); // com valor cadastrado o pedido volta à lista
+    assert.deepEqual((await c.montar()).pedidos.map((p) => p.numero), [1, 2]);
+    await c.informarCadastrado(1, null, 'Teste');
+    assert.equal((await c.montar()).pedidos[0].cadastradoInformado, false);
+    await assert.rejects(c.informarCadastrado(1, -5, 'Teste'), /valor válido/);
+    await assert.rejects(c.informarCadastrado('1', 5, 'Teste'), /Pedido inválido/);
+  } finally {
+    await rm(pasta, { recursive: true, force: true });
+  }
 });
 
 test('o total do cadastrado nos recebíveis soma as parcelas; sem ele (retrato antigo) vale o valor do pedido', () => {

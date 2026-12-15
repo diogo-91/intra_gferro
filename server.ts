@@ -1523,6 +1523,14 @@ Contexto da GFERRO:
     }
   });
 
+  app.put('/api/financeiro/cancelados/cadastrado', async (req, res) => {
+    try {
+      await cancelados.informarCadastrado(req.body?.numero, req.body?.valor, await nomeDoUsuario(req));
+      res.json({ ok: true });
+    } catch (error: any) {
+      erroCancelados(res, error, 'Não foi possível salvar o valor.');
+    }
+  });
   app.put('/api/financeiro/cancelados/remover', async (req, res) => {
     try {
       await cancelados.removerDaTela(req.body?.numero, req.body?.remover, await nomeDoUsuario(req));

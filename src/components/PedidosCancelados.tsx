@@ -14,6 +14,7 @@ interface Resposta {
   avisos: string[];
   pedidos: PedidoCancelado[];
   removidos?: Array<{ numero: number; codigo: string; por: string; em: string }>;
+  semValor?: string[];
 }
 
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -75,6 +76,21 @@ export function PedidosCancelados() {
       const resposta = await fetch('/api/financeiro/cancelados/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ numero, data }) });
       const corpo = await resposta.json().catch(() => null);
       if (!resposta.ok) throw new Error(corpo?.error || 'Não foi possível salvar a data.');
+      await carregar();
+    } catch (e: any) {
+      setErro(e.message);
+    }
+  };
+
+  /** Digitado em reais ("1.329,30"); vazio volta para a soma das parcelas. */
+  const salvarCadastrado = async (numero: number, texto: string) => {
+    const limpo = texto.replace(/[^\d,.-]/g, '').trim();
+    const valor = limpo === '' ? null : Number(limpo.replace(/\./g, '').replace(',', '.'));
+    if (valor !== null && !Number.isFinite(valor)) { setErro('Digite o valor em reais, por exemplo 1.329,30.'); return; }
+    try {
+      const resposta = await fetch('/api/financeiro/cancelados/cadastrado', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ numero, valor }) });
+      const corpo = await resposta.json().catch(() => null);
+      if (!resposta.ok) throw new Error(corpo?.error || 'Não foi possível salvar o valor.');
       await carregar();
     } catch (e: any) {
       setErro(e.message);
@@ -146,7 +162,7 @@ export function PedidosCancelados() {
           <div>
             <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500">Dashboard › Financeiro › <b className="text-neutral-900">Cancelados</b></span>
             <h1 className="text-[22px] font-black leading-tight tracking-tight text-neutral-900">Pedidos cancelados</h1>
-            <p className="mt-1 max-w-3xl text-xs leading-snug text-neutral-500">Pedidos emitidos no mês atual e nos dois anteriores que foram cancelados. Saldo negativo = só a diferença entre o que foi cadastrado nos recebíveis e o que o cliente pagou (ex.: parcela de R$ 500 com R$ 430 recebidos = R$ 70) + comissão (regra da tela Comissões).</p>
+            <p className="mt-1 max-w-3xl text-xs leading-snug text-neutral-500">Pedidos emitidos no mês atual e nos dois anteriores que foram cancelados. Saldo negativo = só a diferença entre o que o cliente pagou e o que foi cadastrado nos recebíveis (ex.: pagou R$ 500, cadastrado R$ 430 = R$ 70) + comissão (regra da tela Comissões).</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -178,7 +194,7 @@ export function PedidosCancelados() {
             <div className={cartao}><span className={rotulo}>Pago pelo cliente</span><strong className={valor}>{brl(total.valorRecebido)}</strong><small className="text-[11px] text-neutral-400">o que entrou nos recebíveis</small></div>
             <div className={cartao}><span className={rotulo}>Cadastrado nos recebíveis</span><strong className={valor}>{brl(total.valorCadastrado)}</strong><small className="text-[11px] text-neutral-400">soma das parcelas</small></div>
             <div className={cartao}><span className={rotulo}>Comissão</span><strong className={valor}>{brl(total.comissao)}</strong><small className="text-[11px] text-neutral-400">recebido e frete</small></div>
-            <div className={`${cartao} border-red-200 bg-red-50/60`}><span className="text-[10.5px] font-extrabold uppercase tracking-wide text-red-700">Saldo negativo</span><strong className="mt-1 block text-2xl font-black tabular-nums text-red-700">{negativo(total.saldoNegativo)}</strong><small className="text-[11px] text-neutral-500">diferença das parcelas + comissão</small></div>
+            <div className={`${cartao} border-red-200 bg-red-50/60`}><span className="text-[10.5px] font-extrabold uppercase tracking-wide text-red-700">Saldo negativo</span><strong className="mt-1 block text-2xl font-black tabular-nums text-red-700">{negativo(total.saldoNegativo)}</strong><small className="text-[11px] text-neutral-500">pago − cadastrado + comissão</small></div>
           </section>
 
           <section className="overflow-x-auto rounded-2xl border border-neutral-200 bg-white">
@@ -197,7 +213,12 @@ export function PedidosCancelados() {
                       <span className="block text-[10.5px] text-neutral-400">{l.origemData ? ORIGEM[l.origemData] : 'sem registro: preencha'}</span>
                     </td>
                     <td className={td}>{brl(l.valorRecebido)}</td>
-                    <td className={td}>{brl(l.valorCadastrado ?? l.valorTotal)}</td>
+                    <td className={td}>
+                      <input inputMode="decimal" key={`${l.numero}-${l.valorCadastrado ?? ''}`} defaultValue={(l.valorCadastrado ?? l.valorTotal).toFixed(2).replace('.', ',')} aria-label={`Cadastrado nos recebíveis do ${l.codigo}`}
+                        onBlur={(e) => { const antes = (l.valorCadastrado ?? l.valorTotal).toFixed(2).replace('.', ','); if (e.target.value.trim() !== antes) void salvarCadastrado(l.numero, e.target.value); }}
+                        className={`w-28 rounded-lg border bg-white px-2 py-1 text-right text-xs tabular-nums focus:border-yellow-400 focus:outline-none ${l.cadastradoInformado ? 'border-yellow-300' : 'border-neutral-200'}`} />
+                      <span className="block text-[10.5px] text-neutral-400">{l.cadastradoInformado ? 'informado aqui' : 'soma das parcelas'}</span>
+                    </td>
                     <td className={td}>{brl(l.comissao)}</td>
                     <td className={`${td} font-bold text-red-700`}>{negativo(l.saldoNegativo)}</td>
                   </tr>
@@ -211,6 +232,10 @@ export function PedidosCancelados() {
               )}
             </table>
           </section>
+
+          {!!dados.semValor?.length && (
+            <p className="text-[11px] text-neutral-500"><span className="font-bold">Ocultos por não terem valor (nada pago e nada cadastrado):</span> {dados.semValor.join(', ')}.</p>
+          )}
 
           {!!dados.removidos?.length && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
