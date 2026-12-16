@@ -26,6 +26,9 @@ const LINHAS = [
   { rotulo: 'Custos', icone: Calculator, cor: 'text-red-500' },
 ];
 
+/** As duas visões da linha do tempo: a mesma tabela, cada uma com as suas regras. */
+const ABAS = [['caixa', 'Fluxo de Caixa'], ['programado', 'Programado']] as const;
+
 const LEGENDA = [
   ['Vendas', 'bg-yellow-400'], ['Recebíveis', 'bg-violet-600'], ['Matéria Prima', 'bg-orange-500'], ['Custos', 'bg-red-500'], ['Saldo Final', 'bg-neutral-900'],
 ];
@@ -95,6 +98,7 @@ export function FluxoDeCaixa() {
   const [inicio, setInicio] = useState(hojeAqui);
   const [vendas, setVendas] = useState<RespostaVendasDoFluxo | null>(null);
   const [erro, setErro] = useState('');
+  const [aba, setAba] = useState<(typeof ABAS)[number][0]>('caixa');
   const [saldo, setSaldo] = useState<(RespostaSaldoDoFluxo & { data: string }) | null>(null);
   const [erroDoSaldo, setErroDoSaldo] = useState('');
   const hoje = hojeAqui();
@@ -173,6 +177,10 @@ export function FluxoDeCaixa() {
   const celulaDeSaldo = (i: number, qual: 'inicial' | 'final') =>
     saldos ? { texto: semCentavos(saldos[i][qual]), dica: `${dataBr(dias[i])}: ${reais(saldos[i][qual])}`, negativo: saldos[i][qual] < 0 } : { texto: semConta, dica: undefined, negativo: false };
 
+  // A aba "Programado" ainda não tem regras: a tabela é a mesma, sem valor nenhum.
+  const programado = aba === 'programado';
+  const semRegra = { texto: VAZIO, dica: undefined, negativo: false };
+
   const caixa = 'flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 shadow-sm';
   const painel = 'min-w-0 rounded-xl border border-neutral-200 bg-white p-3 shadow-sm';
   const tituloDoPainel = 'flex items-center gap-1.5 text-xs font-black text-neutral-900';
@@ -238,8 +246,16 @@ export function FluxoDeCaixa() {
 
       <section className={painel}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className={tituloDoPainel}><CalendarDays className="h-4 w-4" aria-hidden="true" /> Linha do Tempo - Fluxo de Caixa</h2>
-          <span className="text-[11px] text-neutral-400">{vendas?.atualizadoEm ? `Vendas = dinheiro que entrou dos pedidos · lido às ${new Date(vendas.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : erro ? '' : 'Lendo os recebimentos no Nomus…'}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className={tituloDoPainel}><CalendarDays className="h-4 w-4" aria-hidden="true" /> Linha do Tempo</h2>
+            <div role="tablist" aria-label="Visão da linha do tempo" className="flex gap-1 rounded-lg border border-neutral-200 p-0.5">
+              {ABAS.map(([id, nome]) => (
+                <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${aba === id ? 'bg-neutral-900 text-yellow-400' : 'text-neutral-600 hover:bg-yellow-50'}`}>{nome}</button>
+              ))}
+            </div>
+          </div>
+          <span className="text-[11px] text-neutral-400">{programado ? 'Programado: aguardando as regras' : vendas?.atualizadoEm ? `Vendas = dinheiro que entrou dos pedidos · lido às ${new Date(vendas.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : erro ? '' : 'Lendo os recebimentos no Nomus…'}</span>
           <ul className="flex flex-wrap gap-2.5 text-[11px] text-neutral-600">
             {LEGENDA.map(([nome, cor]) => <li key={nome} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${cor}`} />{nome}</li>)}
           </ul>
@@ -264,7 +280,7 @@ export function FluxoDeCaixa() {
                 <tr key={rotulo}>
                   <th scope="row" className={`${primeiraColuna} border-b bg-white py-1 font-bold text-neutral-800`}><span className="flex items-center gap-1.5"><Icone className={`h-3.5 w-3.5 shrink-0 ${cor}`} aria-hidden="true" />{rotulo}</span></th>
                   {dias.map((d, i) => {
-                    const { texto, dica, negativo } = rotulo === 'Saldo Inicial' ? celulaDeSaldo(i, 'inicial') : { ...(rotulo === 'Vendas' ? celulaDeVendas(d) : { texto: VAZIO, dica: undefined }), negativo: false };
+                    const { texto, dica, negativo } = programado ? semRegra : rotulo === 'Saldo Inicial' ? celulaDeSaldo(i, 'inicial') : { ...(rotulo === 'Vendas' ? celulaDeVendas(d) : { texto: VAZIO, dica: undefined }), negativo: false };
                     return <td key={d} title={dica} className={`whitespace-nowrap border-b border-r border-neutral-200 px-1 py-1 text-center tabular-nums ${negativo ? 'font-bold text-red-600' : dica && texto !== '0' ? 'font-bold text-neutral-900' : ''}`}>{texto}</td>;
                   })}
                 </tr>
@@ -272,7 +288,7 @@ export function FluxoDeCaixa() {
               <tr className="bg-yellow-100 font-black text-neutral-900">
                 <th scope="row" className={`${primeiraColuna} bg-yellow-100 py-1.5`}><span className="flex items-center gap-1.5"><Landmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Saldo Final</span></th>
                 {dias.map((d, i) => {
-                  const { texto, dica, negativo } = celulaDeSaldo(i, 'final');
+                  const { texto, dica, negativo } = programado ? semRegra : celulaDeSaldo(i, 'final');
                   return <td key={d} title={dica} className={`whitespace-nowrap border-r border-neutral-200 px-1 py-1.5 text-center tabular-nums ${negativo ? 'text-red-600' : ''}`}>{texto}</td>;
                 })}
               </tr>
