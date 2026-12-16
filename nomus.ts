@@ -1426,6 +1426,25 @@ export async function lerEntradasDePedidos(inicio: string, fim: string): Promise
   });
 }
 
+/**
+ * Contas a receber que vencem de `hoje` em diante e ainda têm saldo, no dia do vencimento (AAAA-MM-DD). A busca é pela
+ * data: a consulta `status=false` devolve só uma parte das contas em aberto (para em cerca de 100 registros).
+ */
+export async function lerContasAReceberEmAberto(hoje: string): Promise<Array<{ dia: string; valor: number }>> {
+  const { baseUrl, apiKey } = getConfig();
+  if (!baseUrl || !apiKey) throw new Error('NOMUS_BASE_URL / NOMUS_API_KEY não configurados no .env');
+  const inicio = new Date(`${hoje}T12:00:00`);
+  const fim = new Date(inicio.getFullYear() + 2, inicio.getMonth(), inicio.getDate());
+  const lidas = await coletarTudo<ContaFinanceiraRaw & { idEmpresa?: number }>('contasReceber', baseUrl, apiKey, comFiltroEmpresa(intervaloQuery('dataVencimento', inicio, fim)));
+  const unicas = new Map(lidas.map((c) => [c.id, c]));
+  return [...unicas.values()].flatMap((c) => {
+    if (c.idEmpresa !== undefined && c.idEmpresa !== ID_EMPRESA_GFERRO) return []; // instância compartilhada com a Constelha
+    const valor = parseNum(c.saldoReceber);
+    const dia = (c.dataVencimento ?? '').split(' ')[0].split('/').reverse().join('-');
+    return valor > 0 && dia ? [{ dia, valor }] : [];
+  });
+}
+
 /** Fonte do painel operacional: somente pedidos cujos itens continuam liberados. */
 export async function buscarPedidosLiberadosParaGestao(dataInicio = '2019-12-31T23:59:59'): Promise<FontePedidoGestao[]> {
   const { baseUrl, apiKey } = getConfig();

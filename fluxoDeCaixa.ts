@@ -1,15 +1,15 @@
 // Dashboard > Financeiro > Fluxo de Caixa (servidor): o dinheiro que entrou dos pedidos, dia a dia, lido nos recebimentos
-// do Nomus. A tela não espera o Nomus: recebe "carregando" na primeira leitura e depois o retrato, relido por baixo.
-// Os retratos (vendas e programação) ficam na memória e em data/fluxo-de-caixa-cache.json, para valerem depois de um deploy.
+// do Nomus, e as contas a receber em aberto de lá (recebíveis). A tela não espera o Nomus: recebe "carregando" na primeira leitura e depois o retrato, relido por baixo.
+// Os retratos (vendas, contas a receber e programação) ficam na memória e em data/fluxo-de-caixa-cache.json, para valerem depois de um deploy.
 // O saldo do começo de cada dia é digitado na tela e fica em data/fluxo-de-caixa.json.
 // A aba "Programado" usa o "a receber" de cada dia da Programação de produção (serviço PCP).
 
 import { mkdir, readFile, rename, writeFile } from 'fs/promises';
 import path from 'path';
-import { lerEntradasDePedidos } from './nomus';
+import { lerContasAReceberEmAberto, lerEntradasDePedidos } from './nomus';
 import { lerProgramacaoDoMes } from './programacaoProducao';
 import type { ProgramacaoDoMes } from './src/programacaoProducao';
-import { recebiveisDaProgramacao, somarEntradasPorDia, type EntradaDePedido, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo, type VendasDoDia } from './src/fluxoDeCaixa';
+import { recebiveisDaProgramacao, somarContasPorVencimento, somarEntradasPorDia, type ContaEmAberto, type EntradaDePedido, type RespostaContasDoFluxo, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo, type VendasDoDia } from './src/fluxoDeCaixa';
 
 export class ErroFluxoDeCaixa extends Error {
   constructor(mensagem: string, public readonly status = 400) {
@@ -22,6 +22,7 @@ export interface FontesFluxoDeCaixa {
   hoje: () => string;
   pasta: () => string;
   programacao: (mes: string) => Promise<ProgramacaoDoMes>;
+  contas: (hoje: string) => Promise<ContaEmAberto[]>;
 }
 
 interface Saldos { saldos: Record<string, { valor: number; por: string; em: string }> }
@@ -30,9 +31,10 @@ interface Saldos { saldos: Record<string, { valor: number; por: string; em: stri
 interface Cache {
   vendas: Record<string, { atualizadoEm: number; porDia: Record<string, VendasDoDia> }>;
   recebiveis?: { atualizadoEm: number; dados: RespostaRecebiveisDoFluxo };
+  contas?: { atualizadoEm: number; lista: ContaEmAberto[] };
 }
 
-const FONTES: FontesFluxoDeCaixa = { nomus: lerEntradasDePedidos, hoje: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), pasta: () => path.join(process.cwd(), 'data'), programacao: lerProgramacaoDoMes };
+const FONTES: FontesFluxoDeCaixa = { nomus: lerEntradasDePedidos, hoje: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), pasta: () => path.join(process.cwd(), 'data'), programacao: lerProgramacaoDoMes, contas: lerContasAReceberEmAberto };
 const dataValida = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && d >= PRIMEIRA_DATA;
 const VALIDADE_MS = 10 * 60_000;
 // A programação muda quando o PCP edita a tela, e é rápida de ler.
@@ -112,6 +114,25 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
     return { porDia: retrato.porDia, atualizadoEm: new Date(retrato.atualizadoEm).toISOString(), atualizando: leituras.has(chave) };
   }
 
+  const CONTAS = 'as contas a receber';
+  function lerContas(): Promise<void> {
+    return renovar(CONTAS, async (guardado) => {
+      guardado.contas = { atualizadoEm: Date.now(), lista: await fontes.contas(fontes.hoje()) };
+    });
+  }
+
+  /** O que vence de hoje em diante é separado na hora de responder: na virada do dia o retrato continua certo. */
+  async function contasAReceber(): Promise<RespostaContasDoFluxo> {
+    const retrato = (await carregarCache()).contas;
+    if (!retrato) {
+      if (falhas.delete(CONTAS)) throw new ErroFluxoDeCaixa('Não foi possível ler as contas a receber no Nomus.', 502);
+      void lerContas();
+      return { porDia: {}, atualizadoEm: null, carregando: true };
+    }
+    if (venceu(CONTAS, retrato.atualizadoEm, VALIDADE_MS)) void lerContas();
+    return { porDia: somarContasPorVencimento(retrato.lista, fontes.hoje()), atualizadoEm: new Date(retrato.atualizadoEm).toISOString(), atualizando: leituras.has(CONTAS) };
+  }
+
   const PROGRAMACAO = 'a programação';
   /** A programação vai do mês atual até 2 meses à frente. */
   function lerRecebiveis(): Promise<void> {
@@ -168,7 +189,7 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
     return saldo(data);
   }
 
-  return { vendas, ler, recebiveis, lerRecebiveis, saldo, informarSaldo };
+  return { vendas, ler, recebiveis, lerRecebiveis, contasAReceber, lerContas, saldo, informarSaldo };
 }
 
 export const fluxoDeCaixa = criarFluxoDeCaixa();

@@ -77,6 +77,30 @@ export function recebiveisDaProgramacao(programados: { dia: string; aReceber: nu
   return { porDia, de: datas[0] ?? null, ate: datas[datas.length - 1] ?? null };
 }
 
+/** Uma conta a receber em aberto no Nomus: quanto falta e quando vence. */
+export interface ContaEmAberto { dia: string; valor: number }
+
+export interface RespostaContasDoFluxo {
+  /** Em aberto por dia de vencimento, de hoje em diante. */
+  porDia: Record<string, { valor: number; contas: number }>;
+  atualizadoEm: string | null;
+  carregando?: boolean;
+  atualizando?: boolean;
+}
+
+/** Só de hoje em diante: do que já venceu e não entrou não se sabe o dia. */
+export function somarContasPorVencimento(contas: ContaEmAberto[], hoje: string): RespostaContasDoFluxo['porDia'] {
+  const dias = new Map<string, { centavos: number; contas: number }>();
+  for (const { dia, valor } of contas) {
+    if (dia < hoje) continue;
+    let soma = dias.get(dia);
+    if (!soma) dias.set(dia, soma = { centavos: 0, contas: 0 });
+    soma.centavos += Math.round(valor * 100);
+    soma.contas += 1;
+  }
+  return Object.fromEntries([...dias].map(([dia, s]) => [dia, { valor: s.centavos / 100, contas: s.contas }]));
+}
+
 /** O que entra e o que sai num dia. Matéria prima e custos vêm positivos: a conta é que os tira. */
 export interface MovimentoDoDia { vendas: number; recebiveis: number; materiaPrima: number; custos: number }
 
