@@ -7,6 +7,7 @@ export type TabType =
   | 'financeiro-eps'
   | 'financeiro-comissoes'
   | 'financeiro-cancelados'
+  | 'financeiro-fluxo-caixa'
   | 'dashboard-pedidos'
   | 'pedidos-problematicos'
   | 'pedidos-combinados'
