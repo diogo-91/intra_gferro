@@ -1552,6 +1552,26 @@ Contexto da GFERRO:
     }
   });
 
+  const erroDoFluxo = (res: express.Response, error: any, mensagem: string) => {
+    const conhecido = error instanceof ErroFluxoDeCaixa;
+    if (!conhecido) console.error(mensagem, error?.message ?? error);
+    res.status(conhecido ? error.status : 500).json({ error: conhecido ? error.message : mensagem });
+  };
+  app.get('/api/financeiro/fluxo-caixa/saldo', async (req, res) => {
+    try {
+      res.json(await fluxoDeCaixa.saldo(req.query.data));
+    } catch (error: any) {
+      erroDoFluxo(res, error, 'Não foi possível carregar o saldo inicial.');
+    }
+  });
+  app.put('/api/financeiro/fluxo-caixa/saldo', async (req, res) => {
+    try {
+      res.json(await fluxoDeCaixa.informarSaldo(req.body?.data, req.body?.valor, await nomeDoUsuario(req)));
+    } catch (error: any) {
+      erroDoFluxo(res, error, 'Não foi possível salvar o saldo inicial.');
+    }
+  });
+
   app.get('/api/financeiro/previsao-ia', async (req, res) => {
     try {
       const mes = req.query.mes as string | undefined;

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BarChart3, Calculator, CalendarDays, CircleCheck, Handshake, Landmark, Lightbulb, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
-import { agruparPorMes, diasDoPeriodo, PERIODO_PADRAO, PERIODOS_EM_DIAS, type RespostaVendasDoFluxo } from '../fluxoDeCaixa';
+import { agruparPorMes, calcularSaldos, diasDoPeriodo, lerValorEmReais, PERIODO_PADRAO, PERIODOS_EM_DIAS, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from '../fluxoDeCaixa';
 
-// Fluxo de Caixa (Dashboard Financeiro). Por enquanto só as vendas têm valor: o dinheiro que entrou dos pedidos em cada
-// dia (não o valor do pedido). Os outros lugares de número mostram "—".
+// Fluxo de Caixa (Dashboard Financeiro). Saldo final de cada dia = saldo inicial + vendas + recebíveis − matéria prima −
+// custos, e ele é o saldo inicial do dia seguinte. O saldo do dia 1 é digitado na tela; as vendas são o dinheiro que entrou
+// dos pedidos (não o valor do pedido). Recebíveis, matéria prima e custos ainda não têm fonte: mostram "—" e contam zero.
 
 const VAZIO = '—';
 
@@ -46,20 +47,44 @@ const semCentavos = (v: number) => Math.round(v).toLocaleString('pt-BR');
 const dataBr = (dia: string) => `${dia.slice(8)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
 const diaMes = (dia: string) => `${dia.slice(8)}/${dia.slice(5, 7)}`;
 
-/** Grade do gráfico, sem a linha: cinco marcas do período no eixo de baixo. */
-function GraficoVazio({ dias }: { dias: number }) {
-  const marcas = [1, ...[1, 2, 3, 4, 5].map((i) => Math.round((dias * i) / 5))];
-  const x = (dia: number) => 40 + ((dia - 1) / (dias - 1)) * 640;
+const curto = (v: number) => v.toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** Linha do saldo final dia a dia; `saldos` é null enquanto não dá para calcular. */
+function GraficoDoSaldo({ dias, saldos }: { dias: string[]; saldos: number[] | null }) {
+  const total = dias.length;
+  const marcas = [1, ...[1, 2, 3, 4, 5].map((i) => Math.round((total * i) / 5))];
+  const menor = Math.min(0, ...(saldos ?? []));
+  const maior = Math.max(0, ...(saldos ?? []));
+  const faixa = maior - menor || 1;
+  const x = (dia: number) => 62 + ((dia - 1) / (total - 1)) * 600;
+  const y = (v: number) => 160 - ((v - menor) / faixa) * 140;
+  const pontos = saldos?.map((v, i) => `${x(i + 1)},${y(v)}`).join(' ');
+  const ultimo = saldos?.[total - 1];
   return (
-    <svg viewBox="0 0 720 200" className="mt-2 h-36 w-full" role="img" aria-label={`Gráfico do saldo final em ${dias} dias, ainda sem dados`}>
-      {[10, 60, 110, 160].map((y) => <line key={y} x1="40" x2="680" y1={y} y2={y} stroke="#e5e5e5" />)}
+    <svg viewBox="0 0 720 200" className="mt-2 h-36 w-full" role="img" aria-label={`Gráfico do saldo final em ${total} dias`}>
+      {[0, 1, 2, 3].map((i) => {
+        const v = menor + (faixa * i) / 3;
+        return (
+          <g key={i}>
+            <line x1="62" x2="662" y1={y(v)} y2={y(v)} stroke="#e5e5e5" />
+            {saldos && <text x="56" y={y(v) + 4} textAnchor="end" fontSize="11" fill="#525252">{curto(v)}</text>}
+          </g>
+        );
+      })}
       {marcas.map((dia) => (
         <g key={dia}>
-          <line x1={x(dia)} x2={x(dia)} y1="10" y2="160" stroke="#f5f5f5" />
+          <line x1={x(dia)} x2={x(dia)} y1="20" y2="160" stroke="#f5f5f5" />
           <text x={x(dia)} y="183" textAnchor="middle" fontSize="11" fill="#525252">Dia {dia}</text>
         </g>
       ))}
-      <text x="360" y="90" textAnchor="middle" fontSize="13" fill="#a3a3a3">Sem dados ainda</text>
+      {saldos && pontos ? (
+        <>
+          <polygon points={`${x(1)},${y(0)} ${pontos} ${x(total)},${y(0)}`} fill="#facc15" opacity="0.25" />
+          <polyline points={pontos} fill="none" stroke="#171717" strokeWidth="2" strokeLinejoin="round" />
+          {marcas.map((dia) => <circle key={dia} cx={x(dia)} cy={y(saldos[dia - 1])} r="4" fill="#facc15" stroke="#171717" strokeWidth="1.5"><title>{`${dataBr(dias[dia - 1])}: ${reais(saldos[dia - 1])}`}</title></circle>)}
+          <text x="716" y={Math.max(12, y(ultimo!) - 10)} textAnchor="end" fontSize="12" fontWeight="700" fill="#171717">{reais(ultimo!)}</text>
+        </>
+      ) : <text x="362" y="94" textAnchor="middle" fontSize="13" fill="#a3a3a3">Calculando…</text>}
     </svg>
   );
 }
@@ -70,6 +95,8 @@ export function FluxoDeCaixa() {
   const [inicio, setInicio] = useState(hojeAqui);
   const [vendas, setVendas] = useState<RespostaVendasDoFluxo | null>(null);
   const [erro, setErro] = useState('');
+  const [saldo, setSaldo] = useState<(RespostaSaldoDoFluxo & { data: string }) | null>(null);
+  const [erroDoSaldo, setErroDoSaldo] = useState('');
   const hoje = hojeAqui();
   const dias = useMemo(() => diasDoPeriodo(inicio, quantidade), [inicio, quantidade]);
   const meses = useMemo(() => agruparPorMes(dias), [dias]);
@@ -96,6 +123,34 @@ export function FluxoDeCaixa() {
     return () => { ativo = false; clearTimeout(espera); };
   }, [inicio]);
 
+  const pedirSaldo = async (data: string, opcoes?: RequestInit) => {
+    const resposta = await fetch(opcoes ? '/api/financeiro/fluxo-caixa/saldo' : `/api/financeiro/fluxo-caixa/saldo?data=${data}`, opcoes);
+    const corpo = await resposta.json().catch(() => null);
+    if (!resposta.ok || !corpo) throw new Error(corpo?.error || `Saldo inicial: o servidor respondeu ${resposta.status}.`);
+    return { ...(corpo as RespostaSaldoDoFluxo), data };
+  };
+  useEffect(() => {
+    let ativo = true;
+    setSaldo(null);
+    setErroDoSaldo('');
+    pedirSaldo(inicio).then((lido) => { if (ativo) setSaldo(lido); }).catch((e) => { if (ativo) setErroDoSaldo(e.message); });
+    return () => { ativo = false; };
+  }, [inicio]);
+
+  const textoDoSaldo = saldo?.valor == null ? '' : saldo.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+  /** Grava o que foi digitado no cartão "Saldo Inicial"; vazio apaga. */
+  const salvarSaldo = async (campo: HTMLInputElement) => {
+    const valor = lerValorEmReais(campo.value);
+    if (!saldo || valor === saldo.valor) { campo.value = textoDoSaldo; return; }
+    if (Number.isNaN(valor)) { setErroDoSaldo('Saldo inicial: digite como 1.234,56.'); return; }
+    try {
+      setSaldo(await pedirSaldo(saldo.data, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: saldo.data, valor }) }));
+      setErroDoSaldo('');
+    } catch (e: any) {
+      setErroDoSaldo(e.message);
+    }
+  };
+
   const lido = !!vendas && !vendas.carregando;
   // Só o que entrou até hoje e cabe no período escolhido.
   const totalVendas = dias.reduce((soma, d) => soma + (vendas?.porDia[d]?.valor ?? 0), 0);
@@ -107,6 +162,16 @@ export function FluxoDeCaixa() {
     if (!doDia) return { texto: '0', dica: `${dataBr(dia)}: nada entrou` };
     return { texto: semCentavos(doDia.valor), dica: `${dataBr(dia)}: ${reais(doDia.valor)} de ${doDia.pedidos} ${doDia.pedidos === 1 ? 'pedido' : 'pedidos'}` };
   };
+
+  // Só calcula com o saldo do dia 1 e as vendas lidos: antes disso o número sairia errado.
+  const saldos = useMemo(
+    () => (lido && saldo ? calcularSaldos(saldo.valor ?? 0, dias.map((d) => ({ vendas: vendas.porDia[d]?.valor ?? 0, recebiveis: 0, materiaPrima: 0, custos: 0 }))) : null),
+    [lido, vendas, saldo, dias],
+  );
+  const semConta = erro || erroDoSaldo ? VAZIO : '…';
+  const textoDoSaldoFinal = saldos ? reais(saldos[saldos.length - 1].final) : erro ? `R$ ${VAZIO}` : 'lendo…';
+  const celulaDeSaldo = (i: number, qual: 'inicial' | 'final') =>
+    saldos ? { texto: semCentavos(saldos[i][qual]), dica: `${dataBr(dias[i])}: ${reais(saldos[i][qual])}`, negativo: saldos[i][qual] < 0 } : { texto: semConta, dica: undefined, negativo: false };
 
   const caixa = 'flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 shadow-sm';
   const painel = 'min-w-0 rounded-xl border border-neutral-200 bg-white p-3 shadow-sm';
@@ -138,7 +203,7 @@ export function FluxoDeCaixa() {
         </div>
       </div>
 
-      {erro && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{erro}</div>}
+      {[erro, erroDoSaldo].filter(Boolean).map((m) => <div key={m} role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{m}</div>)}
 
       <section className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6" aria-label="Indicadores">
         {CARTOES.map(({ rotulo, icone: Icone, fundo, cor, titulo }) => (
@@ -146,7 +211,19 @@ export function FluxoDeCaixa() {
             <Icone className={`h-5 w-5 shrink-0 ${cor}`} aria-hidden="true" />
             <div className="min-w-0">
               <span className={`block text-[11px] font-semibold leading-tight ${titulo}`}>{rotulo}</span>
-              <strong className={`mt-0.5 block text-sm font-black tabular-nums ${titulo}`}>{rotulo === ROTULO_DAS_ENTRADAS ? textoDoTotal : `R$ ${VAZIO}`}</strong>
+              {rotulo === 'Saldo Inicial' ? (
+                <>
+                  <label className={`mt-0.5 flex items-center gap-1 text-sm font-black ${titulo}`}>
+                    R$
+                    <input key={`${saldo?.data}|${saldo?.valor}`} defaultValue={textoDoSaldo} disabled={!saldo} inputMode="decimal" placeholder="digite" aria-label={`Saldo no começo do dia ${dataBr(inicio)}`}
+                      onBlur={(e) => void salvarSaldo(e.target)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                      className="w-full min-w-0 rounded border border-yellow-300 bg-white px-1 text-sm font-black tabular-nums focus:border-neutral-900 focus:outline-none disabled:opacity-60" />
+                  </label>
+                  {saldo && saldo.valor === null && <span className="block text-[10px] leading-tight text-neutral-500">{saldo.ultimo ? `em ${diaMes(saldo.ultimo.data)} era ${reais(saldo.ultimo.valor)}` : `saldo de ${diaMes(inicio)}; vazio conta zero`}</span>}
+                </>
+              ) : (
+                <strong className={`mt-0.5 block text-sm font-black tabular-nums ${titulo}`}>{rotulo === ROTULO_DAS_ENTRADAS ? textoDoTotal : `R$ ${VAZIO}`}</strong>
+              )}
             </div>
           </div>
         ))}
@@ -154,7 +231,7 @@ export function FluxoDeCaixa() {
           <CircleCheck className="h-5 w-5 shrink-0 text-yellow-400" aria-hidden="true" />
           <div className="min-w-0">
             <span className="block text-[11px] font-semibold leading-tight">Saldo Final</span>
-            <strong className="mt-0.5 block text-sm font-black tabular-nums text-yellow-400">R$ {VAZIO}</strong>
+            <strong className="mt-0.5 block text-sm font-black tabular-nums text-yellow-400">{textoDoSaldoFinal}</strong>
           </div>
         </div>
       </section>
@@ -186,15 +263,18 @@ export function FluxoDeCaixa() {
               {LINHAS.map(({ rotulo, icone: Icone, cor }) => (
                 <tr key={rotulo}>
                   <th scope="row" className={`${primeiraColuna} border-b bg-white py-1 font-bold text-neutral-800`}><span className="flex items-center gap-1.5"><Icone className={`h-3.5 w-3.5 shrink-0 ${cor}`} aria-hidden="true" />{rotulo}</span></th>
-                  {dias.map((d) => {
-                    const { texto, dica } = rotulo === 'Vendas' ? celulaDeVendas(d) : { texto: VAZIO, dica: undefined };
-                    return <td key={d} title={dica} className={`whitespace-nowrap border-b border-r border-neutral-200 px-1 py-1 text-center tabular-nums ${dica && texto !== '0' ? 'font-bold text-neutral-900' : ''}`}>{texto}</td>;
+                  {dias.map((d, i) => {
+                    const { texto, dica, negativo } = rotulo === 'Saldo Inicial' ? celulaDeSaldo(i, 'inicial') : { ...(rotulo === 'Vendas' ? celulaDeVendas(d) : { texto: VAZIO, dica: undefined }), negativo: false };
+                    return <td key={d} title={dica} className={`whitespace-nowrap border-b border-r border-neutral-200 px-1 py-1 text-center tabular-nums ${negativo ? 'font-bold text-red-600' : dica && texto !== '0' ? 'font-bold text-neutral-900' : ''}`}>{texto}</td>;
                   })}
                 </tr>
               ))}
               <tr className="bg-yellow-100 font-black text-neutral-900">
                 <th scope="row" className={`${primeiraColuna} bg-yellow-100 py-1.5`}><span className="flex items-center gap-1.5"><Landmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Saldo Final</span></th>
-                {dias.map((d) => <td key={d} className="border-r border-neutral-200 px-1 py-1.5 text-center">{VAZIO}</td>)}
+                {dias.map((d, i) => {
+                  const { texto, dica, negativo } = celulaDeSaldo(i, 'final');
+                  return <td key={d} title={dica} className={`whitespace-nowrap border-r border-neutral-200 px-1 py-1.5 text-center tabular-nums ${negativo ? 'text-red-600' : ''}`}>{texto}</td>;
+                })}
               </tr>
             </tbody>
           </table>
@@ -207,7 +287,7 @@ export function FluxoDeCaixa() {
             <h2 className={tituloDoPainel}><BarChart3 className="h-4 w-4" aria-hidden="true" /> Gráfico do Fluxo de Caixa</h2>
             <span className="flex items-center gap-1.5 text-[11px] text-neutral-600"><span className="h-2 w-2 rounded-full bg-neutral-900" />Saldo Final</span>
           </div>
-          <GraficoVazio dias={quantidade} />
+          <GraficoDoSaldo dias={dias} saldos={saldos?.map((s) => s.final) ?? null} />
         </section>
 
         <section className={`${painel} flex flex-col`}>
@@ -222,7 +302,7 @@ export function FluxoDeCaixa() {
           </dl>
           <div className="mt-2 flex items-center justify-between gap-3 rounded-lg bg-neutral-900 px-3 py-2 font-black">
             <span className="flex items-center gap-1.5 text-xs text-white"><Landmark className="h-4 w-4" aria-hidden="true" /> Saldo Final</span>
-            <span className="text-sm tabular-nums text-yellow-400">R$ {VAZIO}</span>
+            <span className="text-sm tabular-nums text-yellow-400">{textoDoSaldoFinal}</span>
           </div>
         </section>
 

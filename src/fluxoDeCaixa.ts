@@ -53,3 +53,36 @@ export interface RespostaVendasDoFluxo {
   atualizadoEm: string | null;
   carregando?: boolean;
 }
+
+/** O que entra e o que sai num dia. Matéria prima e custos vêm positivos: a conta é que os tira. */
+export interface MovimentoDoDia { vendas: number; recebiveis: number; materiaPrima: number; custos: number }
+
+/**
+ * Saldo final = saldo inicial + vendas + recebíveis − matéria prima − custos, dia a dia: o saldo final de um dia é o
+ * saldo inicial do seguinte. A conta é em centavos para não sobrar resto de arredondamento.
+ */
+export function calcularSaldos(saldoInicial: number, movimentos: MovimentoDoDia[]): { inicial: number; final: number }[] {
+  const centavos = (v: number) => Math.round(v * 100);
+  let saldo = centavos(saldoInicial);
+  return movimentos.map((m) => {
+    const inicial = saldo;
+    saldo += centavos(m.vendas) + centavos(m.recebiveis) - centavos(m.materiaPrima) - centavos(m.custos);
+    return { inicial: inicial / 100, final: saldo / 100 };
+  });
+}
+
+/** "R$ 1.234,56" digitado na tela: número; vazio = null; o que não der para entender = NaN. */
+export function lerValorEmReais(texto: string): number | null {
+  const limpo = texto.replace(/R\$|\s/g, '');
+  if (!limpo) return null;
+  if (!/^-?(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(limpo)) return NaN;
+  return Number(limpo.replace(/\./g, '').replace(',', '.'));
+}
+
+/** Saldo do começo do dia, informado na tela. */
+export interface RespostaSaldoDoFluxo {
+  /** null: ninguém informou o saldo deste dia. */
+  valor: number | null;
+  /** O informado mais recente antes deste dia, para lembrar quem abre a tela. */
+  ultimo: { data: string; valor: number } | null;
+}

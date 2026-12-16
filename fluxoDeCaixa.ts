@@ -1,8 +1,11 @@
 // Dashboard > Financeiro > Fluxo de Caixa (servidor): o dinheiro que entrou dos pedidos, dia a dia, lido nos recebimentos
 // do Nomus. A tela não espera o Nomus: recebe "carregando" na primeira leitura e depois o retrato, relido por baixo.
+// O saldo do começo de cada dia é digitado na tela e fica em data/fluxo-de-caixa.json.
 
+import { mkdir, readFile, rename, writeFile } from 'fs/promises';
+import path from 'path';
 import { lerEntradasDePedidos } from './nomus';
-import { somarEntradasPorDia, type EntradaDePedido, type RespostaVendasDoFluxo, type VendasDoDia } from './src/fluxoDeCaixa';
+import { somarEntradasPorDia, type EntradaDePedido, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo, type VendasDoDia } from './src/fluxoDeCaixa';
 
 export class ErroFluxoDeCaixa extends Error {
   constructor(mensagem: string, public readonly status = 400) {
@@ -13,9 +16,13 @@ export class ErroFluxoDeCaixa extends Error {
 export interface FontesFluxoDeCaixa {
   nomus: (inicio: string, fim: string) => Promise<EntradaDePedido[]>;
   hoje: () => string;
+  pasta: () => string;
 }
 
-const FONTES: FontesFluxoDeCaixa = { nomus: lerEntradasDePedidos, hoje: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) };
+interface Saldos { saldos: Record<string, { valor: number; por: string; em: string }> }
+
+const FONTES: FontesFluxoDeCaixa = { nomus: lerEntradasDePedidos, hoje: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), pasta: () => path.join(process.cwd(), 'data') };
+const dataValida = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && d >= PRIMEIRA_DATA;
 const VALIDADE_MS = 10 * 60_000;
 const PRIMEIRA_DATA = '2024-01-01';
 
@@ -39,7 +46,7 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
   }
 
   async function vendas(inicio: unknown): Promise<RespostaVendasDoFluxo> {
-    if (typeof inicio !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(inicio) || Number.isNaN(Date.parse(inicio)) || inicio < PRIMEIRA_DATA) throw new ErroFluxoDeCaixa('Informe uma data inicial a partir de 2024.');
+    if (!dataValida(inicio)) throw new ErroFluxoDeCaixa('Informe uma data inicial a partir de 2024.');
     // Período que ainda não começou: não entrou nada, não há o que ler.
     if (inicio > fontes.hoje()) return { porDia: {}, atualizadoEm: new Date().toISOString() };
     const retrato = retratos.get(inicio);
@@ -53,7 +60,46 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
     return { porDia: retrato.porDia, atualizadoEm: new Date(retrato.atualizadoEm).toISOString() };
   }
 
-  return { vendas, ler };
+  const arquivo = () => path.join(fontes.pasta(), 'fluxo-de-caixa.json');
+  let guardados: Saldos | undefined;
+  let fila: Promise<unknown> = Promise.resolve();
+  const carregarSaldos = async (): Promise<Saldos> => {
+    if (guardados) return guardados;
+    try {
+      return (guardados = JSON.parse(await readFile(arquivo(), 'utf-8')) as Saldos);
+    } catch (erro: any) {
+      // Arquivo estragado não pode virar "vazio": a próxima gravação apagaria os saldos digitados.
+      if (erro?.code !== 'ENOENT') throw new ErroFluxoDeCaixa('Não foi possível ler os saldos guardados.', 500);
+      return (guardados = { saldos: {} });
+    }
+  };
+
+  async function saldo(data: unknown): Promise<RespostaSaldoDoFluxo> {
+    if (!dataValida(data)) throw new ErroFluxoDeCaixa('Data inválida.');
+    const { saldos } = await carregarSaldos();
+    const anterior = Object.keys(saldos).filter((d) => d < data).sort().pop();
+    return { valor: saldos[data]?.valor ?? null, ultimo: anterior ? { data: anterior, valor: saldos[anterior].valor } : null };
+  }
+
+  /** Saldo do começo do dia, digitado na tela; null apaga. */
+  async function informarSaldo(data: unknown, valor: unknown, usuario: string): Promise<RespostaSaldoDoFluxo> {
+    if (!dataValida(data)) throw new ErroFluxoDeCaixa('Data inválida.');
+    if (valor !== null && (typeof valor !== 'number' || !Number.isFinite(valor) || Math.abs(valor) > 1_000_000_000)) throw new ErroFluxoDeCaixa('Informe um valor válido.');
+    const atuais = await carregarSaldos();
+    if (valor === null) delete atuais.saldos[data];
+    else atuais.saldos[data] = { valor: Math.round((valor as number) * 100) / 100, por: usuario, em: new Date().toISOString() };
+    // Uma gravação por vez; arquivo temporário + troca, para um corte no meio não estragar o arquivo.
+    const gravacao = fila.then(async () => {
+      await mkdir(path.dirname(arquivo()), { recursive: true });
+      await writeFile(`${arquivo()}.tmp`, JSON.stringify(atuais), 'utf-8');
+      await rename(`${arquivo()}.tmp`, arquivo());
+    });
+    fila = gravacao.catch(() => undefined);
+    await gravacao;
+    return saldo(data);
+  }
+
+  return { vendas, ler, saldo, informarSaldo };
 }
 
 export const fluxoDeCaixa = criarFluxoDeCaixa();
