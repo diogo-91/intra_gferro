@@ -1426,6 +1426,46 @@ export async function lerEntradasDePedidos(inicio: string, fim: string): Promise
   });
 }
 
+// Matéria prima do Fluxo de Caixa = o grupo do CMV nas classificações financeiras.
+const GRUPO_DO_CMV = GRUPOS_CLASSIFICACAO_FINANCEIRA['4'];
+const isoDeBr = (data?: string) => (data ?? '').split(' ')[0].split('/').reverse().join('-');
+
+/** O que foi pago de matéria prima (CMV) entre `inicio` e `fim`, no dia do pagamento. */
+export async function lerPagamentosDeMateriaPrima(inicio: string, fim: string): Promise<Array<{ dia: string; valor: number }>> {
+  const { baseUrl, apiKey } = getConfig();
+  if (!baseUrl || !apiKey) throw new Error('NOMUS_BASE_URL / NOMUS_API_KEY não configurados no .env');
+  const periodo = intervaloQuery('dataPagamento', new Date(`${inicio}T12:00:00`), new Date(`${fim}T12:00:00`));
+  const lidos = await coletarTudo<PagamentoRaw & { idEmpresa?: number }>('pagamentos', baseUrl, apiKey, comFiltroEmpresa(periodo));
+  return [...new Map(lidos.map((p) => [p.id, p])).values()].flatMap((p) => {
+    if (p.idEmpresa !== undefined && p.idEmpresa !== ID_EMPRESA_GFERRO) return []; // instância compartilhada com a Constelha
+    if (!p.nomeClassificacaoFinanceira || grupoDaClassificacaoPorNome(p.nomeClassificacaoFinanceira) !== GRUPO_DO_CMV) return [];
+    const valor = Math.abs(parseNum(p.valorPago));
+    const dia = isoDeBr(p.dataPagamento);
+    return valor > 0 && dia ? [{ dia, valor }] : [];
+  });
+}
+
+/**
+ * Matéria prima (CMV) ainda a pagar, na data programada (agendamento; sem ele, vencimento), como no Planejamento
+ * Financeiro. A busca é pelo vencimento, desde 90 dias atrás para pegar o que foi reagendado: a consulta `status=false`
+ * devolve só uma parte das contas em aberto. A classificação "4.*" (CMV) vai na consulta, senão a leitura leva minutos.
+ */
+export async function lerMateriaPrimaAPagar(hoje: string): Promise<Array<{ id: string; vencimento: string; valor: number }>> {
+  const { baseUrl, apiKey } = getConfig();
+  if (!baseUrl || !apiKey) throw new Error('NOMUS_BASE_URL / NOMUS_API_KEY não configurados no .env');
+  const base = new Date(`${hoje}T12:00:00`);
+  const desde = new Date(base.getFullYear(), base.getMonth(), base.getDate() - 90);
+  const ate = new Date(base.getFullYear() + 2, base.getMonth(), base.getDate());
+  const lidas = await coletarTudo<ContaFinanceiraRaw & { idEmpresa?: number }>('contasPagar', baseUrl, apiKey, comFiltroEmpresa(`classificacao=="4.*";${intervaloQuery('dataVencimento', desde, ate)}`));
+  return [...new Map(lidas.map((c) => [c.id, c])).values()].flatMap((c) => {
+    if (c.idEmpresa !== undefined && c.idEmpresa !== ID_EMPRESA_GFERRO) return [];
+    if (!c.classificacao || grupoDaClassificacao(c.classificacao) !== GRUPO_DO_CMV) return [];
+    const valor = Math.abs(parseNum(c.saldoReceber));
+    const vencimento = (c.dataAgendamento || c.dataVencimento || '').split(' ')[0];
+    return valor > 0 && vencimento ? [{ id: String(c.id), vencimento, valor }] : [];
+  });
+}
+
 /** Fonte do painel operacional: somente pedidos cujos itens continuam liberados. */
 export async function buscarPedidosLiberadosParaGestao(dataInicio = '2019-12-31T23:59:59'): Promise<FontePedidoGestao[]> {
   const { baseUrl, apiKey } = getConfig();

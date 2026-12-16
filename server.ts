@@ -1565,6 +1565,22 @@ Contexto da GFERRO:
     }
   });
 
+  app.get('/api/financeiro/fluxo-caixa/materia-prima', async (req, res) => {
+    try {
+      res.json(await fluxoDeCaixa.materiaPrimaPaga(req.query.inicio));
+    } catch (error: any) {
+      erroDoFluxo(res, error, 'Não foi possível carregar a matéria prima paga.');
+    }
+  });
+
+  app.get('/api/financeiro/fluxo-caixa/materia-prima-a-pagar', async (_req, res) => {
+    try {
+      res.json(await fluxoDeCaixa.materiaPrimaAPagar());
+    } catch (error: any) {
+      erroDoFluxo(res, error, 'Não foi possível carregar a matéria prima a pagar.');
+    }
+  });
+
   app.get('/api/financeiro/fluxo-caixa/saldo', async (req, res) => {
     try {
       res.json(await fluxoDeCaixa.saldo(req.query.data));

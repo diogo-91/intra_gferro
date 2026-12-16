@@ -113,6 +113,25 @@ export function separarRecebidoNaEntrega(entradas: EntradaDePedido[], entregas: 
   return { vendas: entradas.flatMap((e, i) => (centavos[i] > 0 ? [{ ...e, valor: centavos[i] / 100 }] : [])), naEntrega };
 }
 
+export interface RespostaMateriaPrima {
+  /** Matéria prima (CMV) por dia: valor e quantos lançamentos. */
+  porDia: Record<string, { valor: number; contas: number }>;
+  atualizadoEm: string | null;
+  carregando?: boolean;
+  atualizando?: boolean;
+}
+
+export function somarPorDia(lancamentos: { dia: string; valor: number }[]): RespostaMateriaPrima['porDia'] {
+  const dias = new Map<string, { centavos: number; contas: number }>();
+  for (const { dia, valor } of lancamentos) {
+    let soma = dias.get(dia);
+    if (!soma) dias.set(dia, soma = { centavos: 0, contas: 0 });
+    soma.centavos += Math.round(valor * 100);
+    soma.contas += 1;
+  }
+  return Object.fromEntries([...dias].map(([dia, s]) => [dia, { valor: s.centavos / 100, contas: s.contas }]));
+}
+
 /** O que entra e o que sai num dia. Matéria prima e custos vêm positivos: a conta é que os tira. */
 export interface MovimentoDoDia { vendas: number; recebiveis: number; materiaPrima: number; custos: number }
 

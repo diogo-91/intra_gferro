@@ -1,5 +1,6 @@
 // Dashboard > Financeiro > Fluxo de Caixa (servidor): o dinheiro que entrou dos pedidos, dia a dia, lido nos recebimentos
-// do Nomus, separado entre o recebido na entrega (tela Entregas) e o resto. A tela não espera o Nomus: recebe "carregando" na primeira leitura e depois o retrato, relido por baixo.
+// do Nomus, separado entre o recebido na entrega (tela Entregas) e o resto. Matéria prima = CMV pago (e, na aba
+// Programado, o que falta pagar). A tela não espera o Nomus: recebe "carregando" na primeira leitura e depois o retrato, relido por baixo.
 // Os retratos (vendas e programação) ficam na memória e em data/fluxo-de-caixa-cache.json, para valerem depois de um deploy.
 // O saldo do começo de cada dia é digitado na tela e fica em data/fluxo-de-caixa.json.
 // A aba "Programado" usa o "a receber" de cada dia da Programação de produção (serviço PCP).
@@ -7,11 +8,12 @@
 import { mkdir, readFile, rename, writeFile } from 'fs/promises';
 import path from 'path';
 import { montarRespostaEntregas } from './entregasPainel';
-import { lerEntradasDePedidos } from './nomus';
+import { lerEntradasDePedidos, lerMateriaPrimaAPagar, lerPagamentosDeMateriaPrima } from './nomus';
+import { aplicarReprogramacoes } from './reprogramacoes';
 import { lerProgramacaoDoMes } from './programacaoProducao';
 import type { ProgramacaoDoMes } from './src/programacaoProducao';
 import { numeroDoPedido } from './src/entregas';
-import { recebiveisDaProgramacao, separarRecebidoNaEntrega, somarEntradasPorDia, type EntradaDePedido, type RecebidoNaEntrega, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from './src/fluxoDeCaixa';
+import { recebiveisDaProgramacao, separarRecebidoNaEntrega, somarEntradasPorDia, somarPorDia, type RespostaMateriaPrima, type EntradaDePedido, type RecebidoNaEntrega, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from './src/fluxoDeCaixa';
 
 export class ErroFluxoDeCaixa extends Error {
   constructor(mensagem: string, public readonly status = 400) {
@@ -26,14 +28,21 @@ export interface FontesFluxoDeCaixa {
   programacao: (mes: string) => Promise<ProgramacaoDoMes>;
   /** null enquanto a tela Entregas ainda não tem dados. */
   entregas: (inicio: string, fim: string) => Promise<RecebidoNaEntrega[] | null>;
+  pagamentos: (inicio: string, fim: string) => Promise<Saida[]>;
+  aPagar: (hoje: string) => Promise<ContaAPagar[]>;
 }
 
 interface Saldos { saldos: Record<string, { valor: number; por: string; em: string }> }
+
+type Saida = { dia: string; valor: number };
+type ContaAPagar = { id: string; vencimento: string; valor: number };
 
 /** O que foi lido por último, com a hora da leitura. */
 interface Cache {
   vendas: Record<string, { atualizadoEm: number; entradas: EntradaDePedido[] }>;
   recebiveis?: { atualizadoEm: number; dados: RespostaRecebiveisDoFluxo };
+  pagamentos?: Record<string, { atualizadoEm: number; saidas: Saida[] }>;
+  aPagar?: { atualizadoEm: number; contas: ContaAPagar[] };
 }
 
 /** O "recebido na entrega" de cada pedido, do que a tela Entregas tem guardado. */
@@ -47,11 +56,13 @@ async function lerRecebidoNaEntrega(inicio: string, fim: string): Promise<Recebi
   });
 }
 
-const FONTES: FontesFluxoDeCaixa = { nomus: lerEntradasDePedidos, hoje: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), pasta: () => path.join(process.cwd(), 'data'), programacao: lerProgramacaoDoMes, entregas: lerRecebidoNaEntrega };
+const FONTES: FontesFluxoDeCaixa = { nomus: lerEntradasDePedidos, hoje: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), pasta: () => path.join(process.cwd(), 'data'), programacao: lerProgramacaoDoMes, entregas: lerRecebidoNaEntrega, pagamentos: lerPagamentosDeMateriaPrima, aPagar: lerMateriaPrimaAPagar };
 const dataValida = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && d >= PRIMEIRA_DATA;
 const VALIDADE_MS = 10 * 60_000;
 // O pagamento pode ser lançado semanas depois da entrega.
 const DIAS_DE_ENTREGA_ANTES = 60;
+// As contas a pagar são várias páginas no Nomus (cerca de 1 minuto): relidas com menos frequência.
+const VALIDADE_DO_A_PAGAR_MS = 30 * 60_000;
 // A programação muda quando o PCP edita a tela, e é rápida de ler.
 const VALIDADE_DA_PROGRAMACAO_MS = 2 * 60_000;
 /** A tela abre com o dia de hoje: só as datas iniciais lidas por último ficam guardadas. */
@@ -140,6 +151,42 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
     };
   }
 
+  /** Guardado na hora; vencido é relido por baixo. Sem nada guardado: "carregando" (ou a falha, uma vez). */
+  async function materiaPrima<T extends { atualizadoEm: number }>(chave: string, pegar: (c: Cache) => T | undefined, buscar: (c: Cache) => Promise<void>, porDia: (retrato: T) => Promise<RespostaMateriaPrima['porDia']>, validade = VALIDADE_MS): Promise<RespostaMateriaPrima> {
+    const retrato = pegar(await carregarCache());
+    if (!retrato) {
+      if (falhas.delete(chave)) throw new ErroFluxoDeCaixa('Não foi possível ler a matéria prima no Nomus.', 502);
+      void renovar(chave, buscar);
+      return { porDia: {}, atualizadoEm: null, carregando: true };
+    }
+    if (venceu(chave, retrato.atualizadoEm, validade)) void renovar(chave, buscar);
+    return { porDia: await porDia(retrato), atualizadoEm: new Date(retrato.atualizadoEm).toISOString(), atualizando: leituras.has(chave) };
+  }
+
+  /** Matéria prima já paga, de `inicio` até hoje. */
+  async function materiaPrimaPaga(inicio: unknown): Promise<RespostaMateriaPrima> {
+    if (!dataValida(inicio)) throw new ErroFluxoDeCaixa('Informe uma data inicial a partir de 2024.');
+    if (inicio > fontes.hoje()) return { porDia: {}, atualizadoEm: new Date().toISOString() };
+    return materiaPrima(`os pagamentos desde ${inicio}`, (c) => c.pagamentos?.[inicio], async (guardado) => {
+      const saidas = await fontes.pagamentos(inicio, fontes.hoje());
+      const todos = (guardado.pagamentos ??= {});
+      delete todos[inicio];
+      todos[inicio] = { atualizadoEm: Date.now(), saidas };
+      for (const antigo of Object.keys(todos).slice(0, -INICIOS_GUARDADOS)) delete todos[antigo];
+    }, async (retrato) => somarPorDia(retrato.saidas));
+  }
+
+  /** Matéria prima a pagar de hoje em diante, com os reagendamentos feitos no Planejamento Financeiro. */
+  function materiaPrimaAPagar(): Promise<RespostaMateriaPrima> {
+    return materiaPrima('a matéria prima a pagar', (c) => c.aPagar, async (guardado) => {
+      guardado.aPagar = { atualizadoEm: Date.now(), contas: await fontes.aPagar(fontes.hoje()) };
+    }, async (retrato) => {
+      const contas = await aplicarReprogramacoes(retrato.contas, 'pagar');
+      const hoje = fontes.hoje();
+      return somarPorDia(contas.map((c) => ({ dia: c.vencimento.split('/').reverse().join('-'), valor: c.valor })).filter((c) => c.dia >= hoje));
+    }, VALIDADE_DO_A_PAGAR_MS);
+  }
+
   const PROGRAMACAO = 'a programação';
   /** A programação vai do mês atual até 2 meses à frente. */
   function lerRecebiveis(): Promise<void> {
@@ -196,7 +243,7 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
     return saldo(data);
   }
 
-  return { vendas, ler, recebiveis, lerRecebiveis, saldo, informarSaldo };
+  return { vendas, ler, recebiveis, lerRecebiveis, materiaPrimaPaga, materiaPrimaAPagar, saldo, informarSaldo };
 }
 
 export const fluxoDeCaixa = criarFluxoDeCaixa();

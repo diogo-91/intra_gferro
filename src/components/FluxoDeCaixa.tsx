@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BarChart3, Calculator, CalendarDays, CircleCheck, Handshake, Landmark, Lightbulb, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
-import { agruparPorMes, calcularSaldos, diasDoPeriodo, lerValorEmReais, PERIODO_PADRAO, PERIODOS_EM_DIAS, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from '../fluxoDeCaixa';
+import { agruparPorMes, calcularSaldos, diasDoPeriodo, lerValorEmReais, PERIODO_PADRAO, PERIODOS_EM_DIAS, type RespostaMateriaPrima, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from '../fluxoDeCaixa';
 
 // Fluxo de Caixa (Dashboard Financeiro). Saldo final de cada dia = saldo inicial + vendas + recebíveis − matéria prima −
-// custos, e ele é o saldo inicial do dia seguinte. O saldo do dia 1 é digitado na tela. Matéria prima e custos ainda não
-// têm fonte: mostram "—" e contam zero. Cartões, resumo e gráfico seguem a aba:
+// custos, e ele é o saldo inicial do dia seguinte. O saldo do dia 1 é digitado na tela. Matéria prima é o CMV do Nomus:
+// o pago na aba "Fluxo de Caixa" e o a pagar na "Programado". Custos ainda não têm fonte: mostram "—" e contam zero. Cartões, resumo e gráfico seguem a aba:
 // - "Fluxo de Caixa": só o que já aconteceu. Recebíveis = o "recebido na entrega" da tela Entregas; vendas = o resto do
 //   dinheiro que entrou dos pedidos (não o valor do pedido);
 // - "Programado": recebíveis = o "a receber" de cada dia da Programação de produção; vendas ainda sem regra.
@@ -137,6 +137,8 @@ export function FluxoDeCaixa() {
   // O dia 1 do período é hoje.
   const [inicio, setInicio] = useState(hojeAqui);
   const [aba, setAba] = useState<(typeof ABAS)[number][0]>('caixa');
+  const { dados: mpPaga, erro: erroDaMpPaga } = useLeitura<RespostaMateriaPrima>(`/api/financeiro/fluxo-caixa/materia-prima?inicio=${inicio}`, aba === 'caixa');
+  const { dados: mpAPagar, erro: erroDaMpAPagar } = useLeitura<RespostaMateriaPrima>('/api/financeiro/fluxo-caixa/materia-prima-a-pagar', aba === 'programado');
   const [saldo, setSaldo] = useState<(RespostaSaldoDoFluxo & { data: string }) | null>(null);
   const [erroDoSaldo, setErroDoSaldo] = useState('');
   const { dados: vendas, erro: erroDasVendas } = useLeitura<RespostaVendasDoFluxo>(`/api/financeiro/fluxo-caixa/vendas?inicio=${inicio}`);
@@ -188,17 +190,20 @@ export function FluxoDeCaixa() {
   };
 
   const programado = aba === 'programado';
+  const mp = programado ? mpAPagar : mpPaga;
+  const erroDaMp = programado ? erroDaMpAPagar : erroDaMpPaga;
+  const lidaAMp = !!mp && !mp.carregando;
   // Só calcula com o saldo do dia 1 e os valores da aba lidos: antes disso o número sairia errado.
   const saldos = useMemo(() => {
-    if (!saldo || (programado ? !recebiveis : !lido)) return null;
+    if (!saldo || !lidaAMp || (programado ? !recebiveis : !lido)) return null;
     return calcularSaldos(saldo.valor ?? 0, dias.map((d) => ({
       vendas: programado ? 0 : vendas?.porDia[d]?.valor ?? 0,
       recebiveis: (programado ? recebiveis?.porDia[d]?.valor : vendas?.naEntrega?.[d]?.valor) ?? 0,
-      materiaPrima: 0,
+      materiaPrima: mp.porDia[d]?.valor ?? 0,
       custos: 0,
     })));
-  }, [programado, lido, vendas, recebiveis, saldo, dias]);
-  const semConta = (programado ? erroDosRecebiveis : erroDasVendas) || erroDoSaldo ? VAZIO : '…';
+  }, [programado, lido, lidaAMp, mp, vendas, recebiveis, saldo, dias]);
+  const semConta = (programado ? erroDosRecebiveis : erroDasVendas) || erroDaMp || erroDoSaldo ? VAZIO : '…';
   const textoDoSaldoFinal = saldos ? reais(saldos[saldos.length - 1].final) : semConta === VAZIO ? `R$ ${VAZIO}` : 'lendo…';
   const celulaDeSaldo = (i: number, qual: 'inicial' | 'final') =>
     saldos ? { texto: semCentavos(saldos[i][qual]), dica: `${dataBr(dias[i])}: ${reais(saldos[i][qual])}`, negativo: saldos[i][qual] < 0 } : { texto: semConta, dica: undefined, negativo: false };
@@ -223,7 +228,19 @@ export function FluxoDeCaixa() {
     ? recebiveis ? reais(totalProgramado) : erroDosRecebiveis ? `R$ ${VAZIO}` : 'lendo…'
     : lido ? reais(totalNaEntrega) : erroDasVendas ? `R$ ${VAZIO}` : 'lendo…';
   const textoDasEntradas = programado ? `R$ ${VAZIO}` : textoDoTotal;
+  const totalDaMp = dias.reduce((soma, d) => soma + (mp?.porDia[d]?.valor ?? 0), 0);
+  const textoDaMp = lidaAMp ? reais(totalDaMp) : erroDaMp ? `R$ ${VAZIO}` : 'lendo…';
+  // O pago só existe até hoje; o a pagar, de hoje em diante.
+  const celulaDaMp = (dia: string) => {
+    if (programado ? dia < hoje : dia > hoje) return semRegra;
+    if (!lidaAMp) return { ...semRegra, texto: erroDaMp ? VAZIO : '…' };
+    const doDia = mp.porDia[dia];
+    const situacao = programado ? 'a pagar' : 'pagos';
+    if (!doDia) return { ...semRegra, texto: '0', dica: `${dataBr(dia)}: nada ${programado ? 'a pagar' : 'pago'} de matéria prima` };
+    return { ...semRegra, texto: semCentavos(doDia.valor), dica: `${dataBr(dia)}: ${reais(doDia.valor)} ${situacao} em ${doDia.contas} ${doDia.contas === 1 ? 'lançamento' : 'lançamentos'} de CMV` };
+  };
   const celulaDaLinha = (rotulo: string, dia: string, i: number) => {
+    if (rotulo === 'Matéria Prima (Boleto)') return celulaDaMp(dia);
     if (rotulo === 'Saldo Inicial') return celulaDeSaldo(i, 'inicial');
     if (rotulo === 'Vendas' && !programado) return { ...celulaDeVendas(dia), negativo: false };
     if (rotulo === 'Recebíveis') return programado ? celulaDeRecebiveis(dia) : celulaDaEntrega(dia);
@@ -263,7 +280,7 @@ export function FluxoDeCaixa() {
         </div>
       </div>
 
-      {[erroDasVendas, erroDoSaldo, programado ? erroDosRecebiveis : ''].filter(Boolean).map((m) => <div key={m} role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{m}</div>)}
+      {[erroDasVendas, erroDoSaldo, erroDaMp, programado ? erroDosRecebiveis : ''].filter(Boolean).map((m) => <div key={m} role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{m}</div>)}
 
       <section className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6" aria-label="Indicadores">
         {CARTOES.map(({ rotulo, icone: Icone, fundo, cor, titulo }) => (
@@ -282,7 +299,7 @@ export function FluxoDeCaixa() {
                   {saldo && saldo.valor === null && <span className="block text-[10px] leading-tight text-neutral-500">{saldo.ultimo ? `em ${diaMes(saldo.ultimo.data)} era ${reais(saldo.ultimo.valor)}` : `saldo de ${diaMes(inicio)}; vazio conta zero`}</span>}
                 </>
               ) : (
-                <strong className={`mt-0.5 block text-sm font-black tabular-nums ${titulo}`}>{rotulo === ROTULO_DAS_ENTRADAS ? textoDasEntradas : rotulo === 'Total Recebíveis' ? textoDosRecebiveis : `R$ ${VAZIO}`}</strong>
+                <strong className={`mt-0.5 block text-sm font-black tabular-nums ${titulo}`}>{rotulo === ROTULO_DAS_ENTRADAS ? textoDasEntradas : rotulo === 'Total Recebíveis' ? textoDosRecebiveis : rotulo === 'Matéria Prima (Boleto)' ? textoDaMp : `R$ ${VAZIO}`}</strong>
               )}
             </div>
           </div>
@@ -364,7 +381,7 @@ export function FluxoDeCaixa() {
             {RESUMO.map(({ rotulo, icone: Icone, cor }) => (
               <div key={rotulo} className="flex items-center justify-between gap-3">
                 <dt className="flex items-center gap-1.5 text-neutral-700"><Icone className={`h-3.5 w-3.5 shrink-0 ${cor}`} aria-hidden="true" />{rotulo}</dt>
-                <dd className="font-black tabular-nums text-neutral-900">{rotulo === 'Entradas Totais' ? textoDasEntradas : rotulo === 'Recebíveis' ? textoDosRecebiveis : `R$ ${VAZIO}`}</dd>
+                <dd className="font-black tabular-nums text-neutral-900">{rotulo === 'Entradas Totais' ? textoDasEntradas : rotulo === 'Recebíveis' ? textoDosRecebiveis : rotulo === 'Matéria Prima' ? textoDaMp : `R$ ${VAZIO}`}</dd>
               </div>
             ))}
           </dl>
