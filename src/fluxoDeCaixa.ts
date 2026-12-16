@@ -52,6 +52,8 @@ export interface RespostaVendasDoFluxo {
   /** null enquanto a primeira leitura no Nomus não terminou. */
   atualizadoEm: string | null;
   carregando?: boolean;
+  /** Os números são os guardados e uma leitura nova está em andamento. */
+  atualizando?: boolean;
 }
 
 export interface RespostaRecebiveisDoFluxo {
@@ -60,6 +62,9 @@ export interface RespostaRecebiveisDoFluxo {
   /** Primeiro e último dia com programação; fora disso não há o que mostrar. */
   de: string | null;
   ate: string | null;
+  /** Quando o servidor leu a programação, e se está lendo de novo agora. */
+  atualizadoEm?: string;
+  atualizando?: boolean;
 }
 
 /** Os mesmos números dos cartões da Programação diária: o "a receber" no dia da produção. */

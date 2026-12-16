@@ -1,5 +1,6 @@
 // Dashboard > Financeiro > Fluxo de Caixa (servidor): o dinheiro que entrou dos pedidos, dia a dia, lido nos recebimentos
 // do Nomus. A tela não espera o Nomus: recebe "carregando" na primeira leitura e depois o retrato, relido por baixo.
+// Os retratos (vendas e programação) ficam na memória e em data/fluxo-de-caixa-cache.json, para valerem depois de um deploy.
 // O saldo do começo de cada dia é digitado na tela e fica em data/fluxo-de-caixa.json.
 // A aba "Programado" usa o "a receber" de cada dia da Programação de produção (serviço PCP).
 
@@ -25,62 +26,119 @@ export interface FontesFluxoDeCaixa {
 
 interface Saldos { saldos: Record<string, { valor: number; por: string; em: string }> }
 
+/** O que foi lido por último, com a hora da leitura. */
+interface Cache {
+  vendas: Record<string, { atualizadoEm: number; porDia: Record<string, VendasDoDia> }>;
+  recebiveis?: { atualizadoEm: number; dados: RespostaRecebiveisDoFluxo };
+}
+
 const FONTES: FontesFluxoDeCaixa = { nomus: lerEntradasDePedidos, hoje: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), pasta: () => path.join(process.cwd(), 'data'), programacao: lerProgramacaoDoMes };
 const dataValida = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && d >= PRIMEIRA_DATA;
 const VALIDADE_MS = 10 * 60_000;
+// A programação muda quando o PCP edita a tela, e é rápida de ler.
+const VALIDADE_DA_PROGRAMACAO_MS = 2 * 60_000;
+/** A tela abre com o dia de hoje: só as datas iniciais lidas por último ficam guardadas. */
+const INICIOS_GUARDADOS = 5;
 const PRIMEIRA_DATA = '2024-01-01';
 
 export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
-  const retratos = new Map<string, { atualizadoEm: number; porDia: Record<string, VendasDoDia> }>();
   const leituras = new Map<string, Promise<void>>();
-  const falhas = new Set<string>();
+  const tentativas = new Map<string, number>();
+  const falhas = new Map<string, any>();
+  let fila: Promise<unknown> = Promise.resolve();
 
-  /** Uma leitura por data inicial de cada vez. Se falhar, o retrato anterior continua valendo. */
-  function ler(inicio: string): Promise<void> {
-    let leitura = leituras.get(inicio);
+  /** Uma gravação por vez; arquivo temporário + troca, para um corte no meio não estragar o arquivo. */
+  function gravar(destino: string, conteudo: () => unknown): Promise<void> {
+    const gravacao = fila.then(async () => {
+      await mkdir(path.dirname(destino), { recursive: true });
+      await writeFile(`${destino}.tmp`, JSON.stringify(conteudo()), 'utf-8');
+      await rename(`${destino}.tmp`, destino);
+    });
+    fila = gravacao.catch(() => undefined);
+    return gravacao;
+  }
+
+  const arquivoDoCache = () => path.join(fontes.pasta(), 'fluxo-de-caixa-cache.json');
+  let cache: Promise<Cache> | undefined;
+  // Cache que não dá para ler é só cache vazio: a leitura seguinte o refaz.
+  const carregarCache = () => (cache ??= readFile(arquivoDoCache(), 'utf-8')
+    .then((texto) => ({ vendas: {}, ...JSON.parse(texto) }) as Cache)
+    .catch(() => ({ vendas: {} }) as Cache));
+
+  /** Uma leitura por assunto de cada vez. Se falhar, o que estava guardado continua valendo. */
+  function renovar(chave: string, buscar: (guardado: Cache) => Promise<void>): Promise<void> {
+    let leitura = leituras.get(chave);
     if (!leitura) {
-      falhas.delete(inicio);
-      leitura = fontes.nomus(inicio, fontes.hoje())
-        .then((entradas) => { retratos.set(inicio, { atualizadoEm: Date.now(), porDia: somarEntradasPorDia(entradas) }); })
-        .catch((erro) => { falhas.add(inicio); console.error('[fluxo de caixa] não leu os recebimentos:', erro?.message ?? erro); })
-        .finally(() => { leituras.delete(inicio); });
-      leituras.set(inicio, leitura);
+      falhas.delete(chave);
+      tentativas.set(chave, Date.now());
+      leitura = carregarCache()
+        .then(async (guardado) => {
+          await buscar(guardado);
+          await gravar(arquivoDoCache(), () => guardado).catch((erro) => console.error('[fluxo de caixa] não gravou o cache:', erro?.message ?? erro));
+        })
+        .catch((erro) => { falhas.set(chave, erro); console.error(`[fluxo de caixa] não leu ${chave}:`, erro?.message ?? erro); })
+        .finally(() => { leituras.delete(chave); });
+      leituras.set(chave, leitura);
     }
     return leitura;
+  }
+
+  /** Retrato velho é relido por baixo; depois de uma falha, só se tenta de novo passada a validade. */
+  const venceu = (chave: string, atualizadoEm: number, validade: number) => Date.now() - atualizadoEm > validade && Date.now() - (tentativas.get(chave) ?? 0) > validade;
+
+  const chaveDasVendas = (inicio: string) => `os recebimentos desde ${inicio}`;
+  function ler(inicio: string): Promise<void> {
+    return renovar(chaveDasVendas(inicio), async (guardado) => {
+      const entradas = await fontes.nomus(inicio, fontes.hoje());
+      delete guardado.vendas[inicio];
+      guardado.vendas[inicio] = { atualizadoEm: Date.now(), porDia: somarEntradasPorDia(entradas) };
+      for (const antigo of Object.keys(guardado.vendas).slice(0, -INICIOS_GUARDADOS)) delete guardado.vendas[antigo];
+    });
   }
 
   async function vendas(inicio: unknown): Promise<RespostaVendasDoFluxo> {
     if (!dataValida(inicio)) throw new ErroFluxoDeCaixa('Informe uma data inicial a partir de 2024.');
     // Período que ainda não começou: não entrou nada, não há o que ler.
     if (inicio > fontes.hoje()) return { porDia: {}, atualizadoEm: new Date().toISOString() };
-    const retrato = retratos.get(inicio);
+    const chave = chaveDasVendas(inicio);
+    const retrato = (await carregarCache()).vendas[inicio];
     if (!retrato) {
       // Avisa a falha uma vez; o pedido seguinte tenta de novo.
-      if (falhas.delete(inicio)) throw new ErroFluxoDeCaixa('Não foi possível ler os recebimentos no Nomus.', 502);
+      if (falhas.delete(chave)) throw new ErroFluxoDeCaixa('Não foi possível ler os recebimentos no Nomus.', 502);
       void ler(inicio);
       return { porDia: {}, atualizadoEm: null, carregando: true };
     }
-    if (Date.now() - retrato.atualizadoEm > VALIDADE_MS) void ler(inicio);
-    return { porDia: retrato.porDia, atualizadoEm: new Date(retrato.atualizadoEm).toISOString() };
+    if (venceu(chave, retrato.atualizadoEm, VALIDADE_MS)) void ler(inicio);
+    return { porDia: retrato.porDia, atualizadoEm: new Date(retrato.atualizadoEm).toISOString(), atualizando: leituras.has(chave) };
   }
 
-  /** A programação vai do mês atual até 2 meses à frente; é lida na hora, para valer o que está na tela do PCP. */
-  async function recebiveis(): Promise<RespostaRecebiveisDoFluxo> {
-    const [ano, mes] = fontes.hoje().split('-').map(Number);
-    const meses = [0, 1, 2].map((n) => new Date(Date.UTC(ano, mes - 1 + n, 1)).toISOString().slice(0, 7));
-    try {
+  const PROGRAMACAO = 'a programação';
+  /** A programação vai do mês atual até 2 meses à frente. */
+  function lerRecebiveis(): Promise<void> {
+    return renovar(PROGRAMACAO, async (guardado) => {
+      const [ano, mes] = fontes.hoje().split('-').map(Number);
+      const meses = [0, 1, 2].map((n) => new Date(Date.UTC(ano, mes - 1 + n, 1)).toISOString().slice(0, 7));
       const programacoes = await Promise.all(meses.map((m) => fontes.programacao(m)));
-      return recebiveisDaProgramacao(programacoes.flatMap((p) => p.semanas.flatMap((s) => s.dias)));
-    } catch (erro: any) {
-      console.error('[fluxo de caixa] não leu a programação:', erro?.message ?? erro);
+      guardado.recebiveis = { atualizadoEm: Date.now(), dados: recebiveisDaProgramacao(programacoes.flatMap((p) => p.semanas.flatMap((s) => s.dias))) };
+    });
+  }
+
+  /** Responde com o que está guardado; só a primeira vez de todas espera o serviço do PCP. */
+  async function recebiveis(): Promise<RespostaRecebiveisDoFluxo> {
+    const guardado = await carregarCache();
+    if (!guardado.recebiveis) await lerRecebiveis();
+    else if (venceu(PROGRAMACAO, guardado.recebiveis.atualizadoEm, VALIDADE_DA_PROGRAMACAO_MS)) void lerRecebiveis();
+    const retrato = guardado.recebiveis;
+    if (!retrato) {
+      const erro = falhas.get(PROGRAMACAO);
       // Só as mensagens do próprio serviço (com status) vão para a tela.
       throw new ErroFluxoDeCaixa(erro?.status ? erro.message : 'Não foi possível ler a programação de produção.', 502);
     }
+    return { ...retrato.dados, atualizadoEm: new Date(retrato.atualizadoEm).toISOString(), atualizando: leituras.has(PROGRAMACAO) };
   }
 
   const arquivo = () => path.join(fontes.pasta(), 'fluxo-de-caixa.json');
   let guardados: Saldos | undefined;
-  let fila: Promise<unknown> = Promise.resolve();
   const carregarSaldos = async (): Promise<Saldos> => {
     if (guardados) return guardados;
     try {
@@ -106,18 +164,11 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
     const atuais = await carregarSaldos();
     if (valor === null) delete atuais.saldos[data];
     else atuais.saldos[data] = { valor: Math.round((valor as number) * 100) / 100, por: usuario, em: new Date().toISOString() };
-    // Uma gravação por vez; arquivo temporário + troca, para um corte no meio não estragar o arquivo.
-    const gravacao = fila.then(async () => {
-      await mkdir(path.dirname(arquivo()), { recursive: true });
-      await writeFile(`${arquivo()}.tmp`, JSON.stringify(atuais), 'utf-8');
-      await rename(`${arquivo()}.tmp`, arquivo());
-    });
-    fila = gravacao.catch(() => undefined);
-    await gravacao;
+    await gravar(arquivo(), () => atuais);
     return saldo(data);
   }
 
-  return { vendas, ler, recebiveis, saldo, informarSaldo };
+  return { vendas, ler, recebiveis, lerRecebiveis, saldo, informarSaldo };
 }
 
 export const fluxoDeCaixa = criarFluxoDeCaixa();

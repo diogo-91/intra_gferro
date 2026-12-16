@@ -51,6 +51,13 @@ const semCentavos = (v: number) => Math.round(v).toLocaleString('pt-BR');
 const dataBr = (dia: string) => `${dia.slice(8)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
 const diaMes = (dia: string) => `${dia.slice(8)}/${dia.slice(5, 7)}`;
 
+/** "às 13:36", ou com o dia quando a leitura guardada é de outro dia. */
+const quando = (iso: string) => {
+  const d = new Date(iso);
+  const dia = d.toDateString() === new Date().toDateString() ? '' : `em ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} `;
+  return `${dia}às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+};
+
 const curto = (v: number) => v.toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 
 /** Linha do saldo final dia a dia; `saldos` é null enquanto não dá para calcular. */
@@ -121,7 +128,7 @@ export function FluxoDeCaixa() {
         if (!ativo) return;
         setVendas(corpo);
         setErro('');
-        espera = setTimeout(buscar, corpo.carregando ? 4_000 : 5 * 60_000);
+        espera = setTimeout(buscar, corpo.carregando || corpo.atualizando ? 4_000 : 5 * 60_000);
       } catch (e: any) {
         if (ativo) setErro(e.message);
       }
@@ -136,6 +143,7 @@ export function FluxoDeCaixa() {
     let ativo = true;
     let espera: ReturnType<typeof setTimeout>;
     const buscar = async () => {
+      let proxima = 5 * 60_000;
       try {
         const resposta = await fetch('/api/financeiro/fluxo-caixa/recebiveis');
         const corpo = await resposta.json().catch(() => null);
@@ -143,10 +151,11 @@ export function FluxoDeCaixa() {
         if (!ativo) return;
         setRecebiveis(corpo);
         setErroDosRecebiveis('');
+        if (corpo.atualizando) proxima = 4_000;
       } catch (e: any) {
         if (ativo) setErroDosRecebiveis(e.message);
       }
-      if (ativo) espera = setTimeout(buscar, 5 * 60_000);
+      if (ativo) espera = setTimeout(buscar, proxima);
     };
     void buscar();
     return () => { ativo = false; clearTimeout(espera); };
@@ -214,7 +223,7 @@ export function FluxoDeCaixa() {
   };
   const totalProgramado = dias.reduce((soma, d) => soma + (recebiveis?.porDia[d]?.valor ?? 0), 0);
   const notaDoProgramado = recebiveis?.ate
-    ? `Recebíveis = a receber da Programação PCP · ${reais(totalProgramado)} no período, programado até ${diaMes(recebiveis.ate)}`
+    ? `Recebíveis = a receber da Programação PCP · ${reais(totalProgramado)} no período, programado até ${diaMes(recebiveis.ate)}${recebiveis.atualizadoEm ? ` · lido ${quando(recebiveis.atualizadoEm)}` : ''}`
     : recebiveis ? 'Não há produção programada' : erroDosRecebiveis ? '' : 'Lendo a programação…';
 
   const caixa = 'flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 shadow-sm';
@@ -291,7 +300,7 @@ export function FluxoDeCaixa() {
               ))}
             </div>
           </div>
-          <span className="text-[11px] text-neutral-400">{programado ? notaDoProgramado : vendas?.atualizadoEm ? `Vendas = dinheiro que entrou dos pedidos · lido às ${new Date(vendas.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : erro ? '' : 'Lendo os recebimentos no Nomus…'}</span>
+          <span className="text-[11px] text-neutral-400">{programado ? notaDoProgramado : vendas?.atualizadoEm ? `Vendas = dinheiro que entrou dos pedidos · lido ${quando(vendas.atualizadoEm)}` : erro ? '' : 'Lendo os recebimentos no Nomus…'}</span>
           <ul className="flex flex-wrap gap-2.5 text-[11px] text-neutral-600">
             {LEGENDA.map(([nome, cor]) => <li key={nome} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${cor}`} />{nome}</li>)}
           </ul>

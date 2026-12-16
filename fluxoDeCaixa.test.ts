@@ -1,12 +1,22 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { criarFluxoDeCaixa } from './fluxoDeCaixa';
 import { agruparPorMes, calcularSaldos, diasDoPeriodo, lerValorEmReais, somarEntradasPorDia } from './src/fluxoDeCaixa';
 
-const pasta = () => 'nao-usada';
+/** Cada teste com a sua pasta: o cache das leituras é gravado em disco. */
+async function emPastaTemporaria(rodar: (pasta: () => string) => Promise<void>) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'fluxo-'));
+  try {
+    await rodar(() => dir);
+    // Espera a gravação do cache que roda por baixo antes de apagar a pasta.
+    await new Promise((r) => setTimeout(r, 50));
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
 const programacao = async () => ({ semanas: [] }) as any;
 
 test('período: 100 dias seguidos, agrupados por mês com o ano', () => {
@@ -21,7 +31,7 @@ test('vendas do dia: soma o dinheiro que entrou e conta cada pedido uma vez', ()
   assert.deepEqual(porDia, { '2026-12-02': { valor: 100.3, pedidos: 2 }, '2026-12-03': { valor: 50, pedidos: 1 } });
 });
 
-test('a tela não espera o Nomus: primeiro "carregando", depois os valores', async () => {
+test('a tela não espera o Nomus: primeiro "carregando", depois os valores', () => emPastaTemporaria(async (pasta) => {
   const pedidas: string[][] = [];
   const fluxo = criarFluxoDeCaixa({ programacao, pasta, hoje: () => '2026-12-16', nomus: async (inicio, fim) => { pedidas.push([inicio, fim]); return [{ dia: '2026-12-02', numero: 10, valor: 500 }]; } });
   assert.equal((await fluxo.vendas('2026-12-01')).carregando, true);
@@ -30,17 +40,17 @@ test('a tela não espera o Nomus: primeiro "carregando", depois os valores', asy
   assert.deepEqual(pronto.porDia, { '2026-12-02': { valor: 500, pedidos: 1 } });
   assert.deepEqual(pedidas[0], ['2026-12-01', '2026-12-16']);
   assert.deepEqual((await fluxo.vendas('2027-01-01')).porDia, {});
-});
+}));
 
-test('falha do Nomus vira erro, e o pedido seguinte tenta de novo', async () => {
+test('falha do Nomus vira erro, e o pedido seguinte tenta de novo', () => emPastaTemporaria(async (pasta) => {
   let vez = 0;
   const fluxo = criarFluxoDeCaixa({ programacao, pasta, hoje: () => '2026-12-16', nomus: async () => { if (++vez === 1) throw new Error('429'); return []; } });
   await fluxo.vendas('2026-12-01');
-  await new Promise((r) => setTimeout(r, 5));
+  await new Promise((r) => setTimeout(r, 30));
   await assert.rejects(fluxo.vendas('2026-12-01'), /Nomus/);
   assert.equal((await fluxo.vendas('2026-12-01')).carregando, true);
   await assert.rejects(fluxo.vendas('ontem'), /data inicial/);
-});
+}));
 
 test('saldo final = inicial + vendas + recebíveis − matéria prima − custos, e vira o inicial do dia seguinte', () => {
   const dia = (vendas: number, recebiveis = 0, materiaPrima = 0, custos = 0) => ({ vendas, recebiveis, materiaPrima, custos });
@@ -68,11 +78,34 @@ test('saldo informado fica guardado por dia', async () => {
   }
 });
 
-test('programado: o "a receber" de cada dia da programação, do mês atual e dos 2 seguintes', async () => {
+const diaProgramado = (dia: string, ...saldos: number[]) => ({ dia, aReceber: saldos.reduce((a, b) => a + b, 0), pedidos: saldos.map((aReceberNoDia) => ({ aReceberNoDia })) });
+
+test('programado: o "a receber" de cada dia da programação, do mês atual e dos 2 seguintes', () => emPastaTemporaria(async (pasta) => {
   const meses: string[] = [];
-  const dia = (data: string, ...saldos: number[]) => ({ dia: data, aReceber: saldos.reduce((a, b) => a + b, 0), pedidos: saldos.map((aReceberNoDia) => ({ aReceberNoDia })) });
-  const porMes: Record<string, unknown> = { '2026-12': { semanas: [{ dias: [dia('2026-12-16', 100, 0, 50), dia('2026-12-17', 0)] }] }, '2027-02': { semanas: [{ dias: [dia('2027-02-01', 7)] }] } };
+  const porMes: Record<string, unknown> = { '2026-12': { semanas: [{ dias: [diaProgramado('2026-12-16', 100, 0, 50), diaProgramado('2026-12-17', 0)] }] }, '2027-02': { semanas: [{ dias: [diaProgramado('2027-02-01', 7)] }] } };
   const fluxo = criarFluxoDeCaixa({ pasta, hoje: () => '2026-12-16', nomus: async () => [], programacao: async (mes) => { meses.push(mes); return (porMes[mes] ?? { semanas: [] }) as any; } });
-  assert.deepEqual(await fluxo.recebiveis(), { porDia: { '2026-12-16': { valor: 150, pedidos: 2 }, '2027-02-01': { valor: 7, pedidos: 1 } }, de: '2026-12-16', ate: '2027-02-01' });
+  const { atualizadoEm, ...lido } = await fluxo.recebiveis();
+  assert.ok(atualizadoEm);
+  assert.deepEqual(lido, { porDia: { '2026-12-16': { valor: 150, pedidos: 2 }, '2027-02-01': { valor: 7, pedidos: 1 } }, de: '2026-12-16', ate: '2027-02-01', atualizando: false });
   assert.deepEqual(meses, ['2026-12', '2027-01', '2027-02']);
-});
+  await fluxo.recebiveis();
+  assert.equal(meses.length, 3, 'o que acabou de ser lido não é pedido de novo');
+}));
+
+test('cache: depois de reiniciar, responde com o guardado e relê por baixo o que venceu', () => emPastaTemporaria(async (pasta) => {
+  const antes = { atualizadoEm: Date.now() - 3_600_000, dados: { porDia: { '2026-12-16': { valor: 10, pedidos: 1 } }, de: '2026-12-16', ate: '2026-12-16' } };
+  await writeFile(path.join(pasta(), 'fluxo-de-caixa-cache.json'), JSON.stringify({ vendas: { '2026-12-16': { atualizadoEm: antes.atualizadoEm, porDia: { '2026-12-16': { valor: 5, pedidos: 1 } } } }, recebiveis: antes }));
+  let pedidos = 0;
+  const fora = async (): Promise<never> => { pedidos++; throw new Error('fora do ar'); };
+  const fluxo = criarFluxoDeCaixa({ pasta, hoje: () => '2026-12-16', nomus: fora, programacao: fora });
+  const programado = await fluxo.recebiveis();
+  assert.equal(programado.porDia['2026-12-16'].valor, 10);
+  assert.equal(programado.atualizando, true);
+  assert.equal((await fluxo.vendas('2026-12-16')).porDia['2026-12-16'].valor, 5);
+  await new Promise((r) => setTimeout(r, 30));
+  const feitos = pedidos;
+  // Com o serviço fora, segue mostrando o guardado, sem insistir a cada pedido.
+  assert.equal((await fluxo.recebiveis()).atualizando, false);
+  assert.equal((await fluxo.vendas('2026-12-16')).porDia['2026-12-16'].valor, 5);
+  assert.equal(pedidos, feitos);
+}));
