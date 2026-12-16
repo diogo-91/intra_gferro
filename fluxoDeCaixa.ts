@@ -1,15 +1,17 @@
 // Dashboard > Financeiro > Fluxo de Caixa (servidor): o dinheiro que entrou dos pedidos, dia a dia, lido nos recebimentos
-// do Nomus, e as contas a receber em aberto de lá (recebíveis). A tela não espera o Nomus: recebe "carregando" na primeira leitura e depois o retrato, relido por baixo.
-// Os retratos (vendas, contas a receber e programação) ficam na memória e em data/fluxo-de-caixa-cache.json, para valerem depois de um deploy.
+// do Nomus, separado entre o recebido na entrega (tela Entregas) e o resto. A tela não espera o Nomus: recebe "carregando" na primeira leitura e depois o retrato, relido por baixo.
+// Os retratos (vendas e programação) ficam na memória e em data/fluxo-de-caixa-cache.json, para valerem depois de um deploy.
 // O saldo do começo de cada dia é digitado na tela e fica em data/fluxo-de-caixa.json.
 // A aba "Programado" usa o "a receber" de cada dia da Programação de produção (serviço PCP).
 
 import { mkdir, readFile, rename, writeFile } from 'fs/promises';
 import path from 'path';
-import { lerContasAReceberEmAberto, lerEntradasDePedidos } from './nomus';
+import { montarRespostaEntregas } from './entregasPainel';
+import { lerEntradasDePedidos } from './nomus';
 import { lerProgramacaoDoMes } from './programacaoProducao';
 import type { ProgramacaoDoMes } from './src/programacaoProducao';
-import { recebiveisDaProgramacao, somarContasPorVencimento, somarEntradasPorDia, type ContaEmAberto, type EntradaDePedido, type RespostaContasDoFluxo, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo, type VendasDoDia } from './src/fluxoDeCaixa';
+import { numeroDoPedido } from './src/entregas';
+import { recebiveisDaProgramacao, separarRecebidoNaEntrega, somarEntradasPorDia, type EntradaDePedido, type RecebidoNaEntrega, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from './src/fluxoDeCaixa';
 
 export class ErroFluxoDeCaixa extends Error {
   constructor(mensagem: string, public readonly status = 400) {
@@ -22,21 +24,34 @@ export interface FontesFluxoDeCaixa {
   hoje: () => string;
   pasta: () => string;
   programacao: (mes: string) => Promise<ProgramacaoDoMes>;
-  contas: (hoje: string) => Promise<ContaEmAberto[]>;
+  /** null enquanto a tela Entregas ainda não tem dados. */
+  entregas: (inicio: string, fim: string) => Promise<RecebidoNaEntrega[] | null>;
 }
 
 interface Saldos { saldos: Record<string, { valor: number; por: string; em: string }> }
 
 /** O que foi lido por último, com a hora da leitura. */
 interface Cache {
-  vendas: Record<string, { atualizadoEm: number; porDia: Record<string, VendasDoDia> }>;
+  vendas: Record<string, { atualizadoEm: number; entradas: EntradaDePedido[] }>;
   recebiveis?: { atualizadoEm: number; dados: RespostaRecebiveisDoFluxo };
-  contas?: { atualizadoEm: number; lista: ContaEmAberto[] };
 }
 
-const FONTES: FontesFluxoDeCaixa = { nomus: lerEntradasDePedidos, hoje: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), pasta: () => path.join(process.cwd(), 'data'), programacao: lerProgramacaoDoMes, contas: lerContasAReceberEmAberto };
+/** O "recebido na entrega" de cada pedido, do que a tela Entregas tem guardado. */
+async function lerRecebidoNaEntrega(inicio: string, fim: string): Promise<RecebidoNaEntrega[] | null> {
+  const resposta = await montarRespostaEntregas(inicio, fim);
+  if (resposta.carregando) return null;
+  return resposta.entregas.flatMap((e) => {
+    const numero = numeroDoPedido(e.pedido);
+    const valor = e.recebimento?.naEntrega ?? 0;
+    return numero && valor > 0 ? [{ dia: e.data, numero, valor }] : [];
+  });
+}
+
+const FONTES: FontesFluxoDeCaixa = { nomus: lerEntradasDePedidos, hoje: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), pasta: () => path.join(process.cwd(), 'data'), programacao: lerProgramacaoDoMes, entregas: lerRecebidoNaEntrega };
 const dataValida = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && d >= PRIMEIRA_DATA;
 const VALIDADE_MS = 10 * 60_000;
+// O pagamento pode ser lançado semanas depois da entrega.
+const DIAS_DE_ENTREGA_ANTES = 60;
 // A programação muda quando o PCP edita a tela, e é rápida de ler.
 const VALIDADE_DA_PROGRAMACAO_MS = 2 * 60_000;
 /** A tela abre com o dia de hoje: só as datas iniciais lidas por último ficam guardadas. */
@@ -93,7 +108,7 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
     return renovar(chaveDasVendas(inicio), async (guardado) => {
       const entradas = await fontes.nomus(inicio, fontes.hoje());
       delete guardado.vendas[inicio];
-      guardado.vendas[inicio] = { atualizadoEm: Date.now(), porDia: somarEntradasPorDia(entradas) };
+      guardado.vendas[inicio] = { atualizadoEm: Date.now(), entradas };
       for (const antigo of Object.keys(guardado.vendas).slice(0, -INICIOS_GUARDADOS)) delete guardado.vendas[antigo];
     });
   }
@@ -101,36 +116,28 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
   async function vendas(inicio: unknown): Promise<RespostaVendasDoFluxo> {
     if (!dataValida(inicio)) throw new ErroFluxoDeCaixa('Informe uma data inicial a partir de 2024.');
     // Período que ainda não começou: não entrou nada, não há o que ler.
-    if (inicio > fontes.hoje()) return { porDia: {}, atualizadoEm: new Date().toISOString() };
+    if (inicio > fontes.hoje()) return { porDia: {}, naEntrega: {}, atualizadoEm: new Date().toISOString() };
     const chave = chaveDasVendas(inicio);
     const retrato = (await carregarCache()).vendas[inicio];
-    if (!retrato) {
+    // Cache de uma versão anterior não tem as entradas uma a uma: lê de novo.
+    if (!retrato?.entradas) {
       // Avisa a falha uma vez; o pedido seguinte tenta de novo.
       if (falhas.delete(chave)) throw new ErroFluxoDeCaixa('Não foi possível ler os recebimentos no Nomus.', 502);
       void ler(inicio);
-      return { porDia: {}, atualizadoEm: null, carregando: true };
+      return { porDia: {}, naEntrega: {}, atualizadoEm: null, carregando: true };
     }
     if (venceu(chave, retrato.atualizadoEm, VALIDADE_MS)) void ler(inicio);
-    return { porDia: retrato.porDia, atualizadoEm: new Date(retrato.atualizadoEm).toISOString(), atualizando: leituras.has(chave) };
-  }
-
-  const CONTAS = 'as contas a receber';
-  function lerContas(): Promise<void> {
-    return renovar(CONTAS, async (guardado) => {
-      guardado.contas = { atualizadoEm: Date.now(), lista: await fontes.contas(fontes.hoje()) };
-    });
-  }
-
-  /** O que vence de hoje em diante é separado na hora de responder: na virada do dia o retrato continua certo. */
-  async function contasAReceber(): Promise<RespostaContasDoFluxo> {
-    const retrato = (await carregarCache()).contas;
-    if (!retrato) {
-      if (falhas.delete(CONTAS)) throw new ErroFluxoDeCaixa('Não foi possível ler as contas a receber no Nomus.', 502);
-      void lerContas();
-      return { porDia: {}, atualizadoEm: null, carregando: true };
-    }
-    if (venceu(CONTAS, retrato.atualizadoEm, VALIDADE_MS)) void lerContas();
-    return { porDia: somarContasPorVencimento(retrato.lista, fontes.hoje()), atualizadoEm: new Date(retrato.atualizadoEm).toISOString(), atualizando: leituras.has(CONTAS) };
+    const antes = new Date(`${inicio}T00:00:00Z`);
+    antes.setUTCDate(antes.getUTCDate() - DIAS_DE_ENTREGA_ANTES);
+    const entregas = await fontes.entregas(antes.toISOString().slice(0, 10), fontes.hoje());
+    const partes = separarRecebidoNaEntrega(retrato.entradas, entregas ?? []);
+    return {
+      porDia: somarEntradasPorDia(partes.vendas),
+      naEntrega: somarEntradasPorDia(partes.naEntrega),
+      atualizadoEm: new Date(retrato.atualizadoEm).toISOString(),
+      atualizando: leituras.has(chave) || entregas === null,
+      ...(entregas === null ? { semEntregas: true } : {}),
+    };
   }
 
   const PROGRAMACAO = 'a programação';
@@ -189,7 +196,7 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
     return saldo(data);
   }
 
-  return { vendas, ler, recebiveis, lerRecebiveis, contasAReceber, lerContas, saldo, informarSaldo };
+  return { vendas, ler, recebiveis, lerRecebiveis, saldo, informarSaldo };
 }
 
 export const fluxoDeCaixa = criarFluxoDeCaixa();

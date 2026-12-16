@@ -48,7 +48,12 @@ export function somarEntradasPorDia(entradas: EntradaDePedido[]): Record<string,
 }
 
 export interface RespostaVendasDoFluxo {
+  /** O que entrou dos pedidos fora o recebido na entrega. */
   porDia: Record<string, VendasDoDia>;
+  /** O recebido na entrega (tela Entregas), no dia em que o dinheiro entrou. */
+  naEntrega: Record<string, VendasDoDia>;
+  /** As entregas ainda não foram lidas: por enquanto tudo aparece em `porDia`. */
+  semEntregas?: boolean;
   /** null enquanto a primeira leitura no Nomus não terminou. */
   atualizadoEm: string | null;
   carregando?: boolean;
@@ -77,28 +82,35 @@ export function recebiveisDaProgramacao(programados: { dia: string; aReceber: nu
   return { porDia, de: datas[0] ?? null, ate: datas[datas.length - 1] ?? null };
 }
 
-/** Uma conta a receber em aberto no Nomus: quanto falta e quando vence. */
-export interface ContaEmAberto { dia: string; valor: number }
+/** O "recebido na entrega" de um pedido, como na tela Entregas: o dia é o da entrega. */
+export interface RecebidoNaEntrega { dia: string; numero: number; valor: number }
 
-export interface RespostaContasDoFluxo {
-  /** Em aberto por dia de vencimento, de hoje em diante. */
-  porDia: Record<string, { valor: number; contas: number }>;
-  atualizadoEm: string | null;
-  carregando?: boolean;
-  atualizando?: boolean;
-}
-
-/** Só de hoje em diante: do que já venceu e não entrou não se sabe o dia. */
-export function somarContasPorVencimento(contas: ContaEmAberto[], hoje: string): RespostaContasDoFluxo['porDia'] {
-  const dias = new Map<string, { centavos: number; contas: number }>();
-  for (const { dia, valor } of contas) {
-    if (dia < hoje) continue;
-    let soma = dias.get(dia);
-    if (!soma) dias.set(dia, soma = { centavos: 0, contas: 0 });
-    soma.centavos += Math.round(valor * 100);
-    soma.contas += 1;
+/**
+ * Divide o dinheiro que entrou dos pedidos em duas partes que nunca somam o mesmo real duas vezes: o que foi recebido na
+ * entrega (linha Recebíveis) e o resto (linha Vendas). Cada parte fica no dia em que o dinheiro entrou; o que a tela
+ * Entregas aponta como recebido na entrega é tirado, de preferência, do que entrou no dia da entrega, depois do que
+ * entrou depois e por último do que entrou antes.
+ */
+export function separarRecebidoNaEntrega(entradas: EntradaDePedido[], entregas: RecebidoNaEntrega[]): { vendas: EntradaDePedido[]; naEntrega: EntradaDePedido[] } {
+  // Pedido entregue em duas viagens aparece duas vezes: vale uma, a de maior valor (empate, a primeira).
+  const porPedido = new Map<number, RecebidoNaEntrega>();
+  for (const e of [...entregas].sort((a, b) => a.dia.localeCompare(b.dia))) {
+    if (e.valor > (porPedido.get(e.numero)?.valor ?? 0)) porPedido.set(e.numero, e);
   }
-  return Object.fromEntries([...dias].map(([dia, s]) => [dia, { valor: s.centavos / 100, contas: s.contas }]));
+  const centavos = entradas.map((e) => Math.round(e.valor * 100));
+  const naEntrega: EntradaDePedido[] = [];
+  for (const { numero, dia, valor } of porPedido.values()) {
+    const ordem = (i: number) => (entradas[i].dia === dia ? `0` : entradas[i].dia > dia ? `1${entradas[i].dia}` : `2`);
+    let falta = Math.round(valor * 100);
+    for (const i of entradas.map((_, i) => i).filter((i) => entradas[i].numero === numero).sort((a, b) => ordem(a).localeCompare(ordem(b)) || entradas[b].dia.localeCompare(entradas[a].dia))) {
+      const parte = Math.min(falta, centavos[i]);
+      if (parte <= 0) continue;
+      falta -= parte;
+      centavos[i] -= parte;
+      naEntrega.push({ dia: entradas[i].dia, numero, valor: parte / 100 });
+    }
+  }
+  return { vendas: entradas.flatMap((e, i) => (centavos[i] > 0 ? [{ ...e, valor: centavos[i] / 100 }] : [])), naEntrega };
 }
 
 /** O que entra e o que sai num dia. Matéria prima e custos vêm positivos: a conta é que os tira. */

@@ -1565,14 +1565,6 @@ Contexto da GFERRO:
     }
   });
 
-  app.get('/api/financeiro/fluxo-caixa/a-receber', async (_req, res) => {
-    try {
-      res.json(await fluxoDeCaixa.contasAReceber());
-    } catch (error: any) {
-      erroDoFluxo(res, error, 'Não foi possível carregar as contas a receber.');
-    }
-  });
-
   app.get('/api/financeiro/fluxo-caixa/saldo', async (req, res) => {
     try {
       res.json(await fluxoDeCaixa.saldo(req.query.data));

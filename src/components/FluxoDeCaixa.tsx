@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BarChart3, Calculator, CalendarDays, CircleCheck, Handshake, Landmark, Lightbulb, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
-import { agruparPorMes, calcularSaldos, diasDoPeriodo, lerValorEmReais, PERIODO_PADRAO, PERIODOS_EM_DIAS, type RespostaContasDoFluxo, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from '../fluxoDeCaixa';
+import { agruparPorMes, calcularSaldos, diasDoPeriodo, lerValorEmReais, PERIODO_PADRAO, PERIODOS_EM_DIAS, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from '../fluxoDeCaixa';
 
 // Fluxo de Caixa (Dashboard Financeiro). Saldo final de cada dia = saldo inicial + vendas + recebíveis − matéria prima −
 // custos, e ele é o saldo inicial do dia seguinte. O saldo do dia 1 é digitado na tela. Matéria prima e custos ainda não
 // têm fonte: mostram "—" e contam zero. Cartões, resumo e gráfico seguem a aba:
-// - "Fluxo de Caixa": vendas = dinheiro que entrou dos pedidos (não o valor do pedido); recebíveis = contas a receber em
-//   aberto no Nomus, no dia do vencimento (de hoje em diante);
+// - "Fluxo de Caixa": só o que já aconteceu. Recebíveis = o "recebido na entrega" da tela Entregas; vendas = o resto do
+//   dinheiro que entrou dos pedidos (não o valor do pedido);
 // - "Programado": recebíveis = o "a receber" de cada dia da Programação de produção; vendas ainda sem regra.
 
 const VAZIO = '—';
@@ -140,7 +140,6 @@ export function FluxoDeCaixa() {
   const [saldo, setSaldo] = useState<(RespostaSaldoDoFluxo & { data: string }) | null>(null);
   const [erroDoSaldo, setErroDoSaldo] = useState('');
   const { dados: vendas, erro: erroDasVendas } = useLeitura<RespostaVendasDoFluxo>(`/api/financeiro/fluxo-caixa/vendas?inicio=${inicio}`);
-  const { dados: contas, erro: erroDasContas } = useLeitura<RespostaContasDoFluxo>('/api/financeiro/fluxo-caixa/a-receber');
   // A programação só é pedida quando a aba é aberta.
   const { dados: recebiveis, erro: erroDosRecebiveis } = useLeitura<RespostaRecebiveisDoFluxo>('/api/financeiro/fluxo-caixa/recebiveis', aba === 'programado');
   const hoje = hojeAqui();
@@ -176,11 +175,10 @@ export function FluxoDeCaixa() {
   };
 
   const lido = !!vendas && !vendas.carregando;
-  const lidasAsContas = !!contas && !contas.carregando;
   // Só o que entrou até hoje e cabe no período escolhido.
   const totalVendas = dias.reduce((soma, d) => soma + (vendas?.porDia[d]?.valor ?? 0), 0);
   const textoDoTotal = lido ? reais(totalVendas) : erroDasVendas ? `R$ ${VAZIO}` : 'lendo…';
-  const totalAReceber = dias.reduce((soma, d) => soma + (contas?.porDia[d]?.valor ?? 0), 0);
+  const totalNaEntrega = dias.reduce((soma, d) => soma + (vendas?.naEntrega?.[d]?.valor ?? 0), 0);
   const celulaDeVendas = (dia: string) => {
     if (dia > hoje) return { texto: VAZIO, dica: undefined };
     if (!lido) return { texto: erroDasVendas ? VAZIO : '…', dica: undefined };
@@ -192,15 +190,15 @@ export function FluxoDeCaixa() {
   const programado = aba === 'programado';
   // Só calcula com o saldo do dia 1 e os valores da aba lidos: antes disso o número sairia errado.
   const saldos = useMemo(() => {
-    if (!saldo || (programado ? !recebiveis : !lido || !lidasAsContas)) return null;
+    if (!saldo || (programado ? !recebiveis : !lido)) return null;
     return calcularSaldos(saldo.valor ?? 0, dias.map((d) => ({
       vendas: programado ? 0 : vendas?.porDia[d]?.valor ?? 0,
-      recebiveis: (programado ? recebiveis?.porDia[d]?.valor : contas?.porDia[d]?.valor) ?? 0,
+      recebiveis: (programado ? recebiveis?.porDia[d]?.valor : vendas?.naEntrega?.[d]?.valor) ?? 0,
       materiaPrima: 0,
       custos: 0,
     })));
-  }, [programado, lido, lidasAsContas, vendas, contas, recebiveis, saldo, dias]);
-  const semConta = (programado ? erroDosRecebiveis : erroDasVendas || erroDasContas) || erroDoSaldo ? VAZIO : '…';
+  }, [programado, lido, vendas, recebiveis, saldo, dias]);
+  const semConta = (programado ? erroDosRecebiveis : erroDasVendas) || erroDoSaldo ? VAZIO : '…';
   const textoDoSaldoFinal = saldos ? reais(saldos[saldos.length - 1].final) : semConta === VAZIO ? `R$ ${VAZIO}` : 'lendo…';
   const celulaDeSaldo = (i: number, qual: 'inicial' | 'final') =>
     saldos ? { texto: semCentavos(saldos[i][qual]), dica: `${dataBr(dias[i])}: ${reais(saldos[i][qual])}`, negativo: saldos[i][qual] < 0 } : { texto: semConta, dica: undefined, negativo: false };
@@ -214,22 +212,21 @@ export function FluxoDeCaixa() {
     return { ...semRegra, texto: semCentavos(doDia.valor), dica: `${dataBr(dia)}: ${reais(doDia.valor)} de ${doDia.pedidos} ${doDia.pedidos === 1 ? 'pedido programado' : 'pedidos programados'}` };
   };
   const totalProgramado = dias.reduce((soma, d) => soma + (recebiveis?.porDia[d]?.valor ?? 0), 0);
-  // No Fluxo de Caixa o dia que já passou fica sem valor: do que venceu e não entrou não se sabe o dia.
-  const celulaDeContas = (dia: string) => {
-    if (dia < hoje) return semRegra;
-    if (!lidasAsContas) return { ...semRegra, texto: erroDasContas ? VAZIO : '…' };
-    const doDia = contas.porDia[dia];
-    if (!doDia) return { ...semRegra, texto: '0', dica: `${dataBr(dia)}: nada vence` };
-    return { ...semRegra, texto: semCentavos(doDia.valor), dica: `${dataBr(dia)}: ${reais(doDia.valor)} em ${doDia.contas} ${doDia.contas === 1 ? 'conta' : 'contas'} a receber` };
+  const celulaDaEntrega = (dia: string) => {
+    if (dia > hoje) return semRegra;
+    if (!lido) return { ...semRegra, texto: erroDasVendas ? VAZIO : '…' };
+    const doDia = vendas.naEntrega?.[dia];
+    if (!doDia) return { ...semRegra, texto: '0', dica: `${dataBr(dia)}: nada recebido na entrega` };
+    return { ...semRegra, texto: semCentavos(doDia.valor), dica: `${dataBr(dia)}: ${reais(doDia.valor)} recebidos na entrega de ${doDia.pedidos} ${doDia.pedidos === 1 ? 'pedido' : 'pedidos'}` };
   };
   const textoDosRecebiveis = programado
     ? recebiveis ? reais(totalProgramado) : erroDosRecebiveis ? `R$ ${VAZIO}` : 'lendo…'
-    : lidasAsContas ? reais(totalAReceber) : erroDasContas ? `R$ ${VAZIO}` : 'lendo…';
+    : lido ? reais(totalNaEntrega) : erroDasVendas ? `R$ ${VAZIO}` : 'lendo…';
   const textoDasEntradas = programado ? `R$ ${VAZIO}` : textoDoTotal;
   const celulaDaLinha = (rotulo: string, dia: string, i: number) => {
     if (rotulo === 'Saldo Inicial') return celulaDeSaldo(i, 'inicial');
     if (rotulo === 'Vendas' && !programado) return { ...celulaDeVendas(dia), negativo: false };
-    if (rotulo === 'Recebíveis') return programado ? celulaDeRecebiveis(dia) : celulaDeContas(dia);
+    if (rotulo === 'Recebíveis') return programado ? celulaDeRecebiveis(dia) : celulaDaEntrega(dia);
     return semRegra;
   };
   const notaDoProgramado = recebiveis?.ate
@@ -266,7 +263,7 @@ export function FluxoDeCaixa() {
         </div>
       </div>
 
-      {[erroDasVendas, erroDoSaldo, programado ? erroDosRecebiveis : erroDasContas].filter(Boolean).map((m) => <div key={m} role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{m}</div>)}
+      {[erroDasVendas, erroDoSaldo, programado ? erroDosRecebiveis : ''].filter(Boolean).map((m) => <div key={m} role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{m}</div>)}
 
       <section className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6" aria-label="Indicadores">
         {CARTOES.map(({ rotulo, icone: Icone, fundo, cor, titulo }) => (
@@ -310,7 +307,7 @@ export function FluxoDeCaixa() {
               ))}
             </div>
           </div>
-          <span className="text-[11px] text-neutral-400">{programado ? notaDoProgramado : vendas?.atualizadoEm ? `Vendas = dinheiro que entrou · Recebíveis = contas a receber em aberto no Nomus, no vencimento · lido ${quando(vendas.atualizadoEm)}` : erroDasVendas ? '' : 'Lendo os recebimentos no Nomus…'}</span>
+          <span className="text-[11px] text-neutral-400">{programado ? notaDoProgramado : vendas?.atualizadoEm ? `Recebíveis = recebido na entrega · Vendas = o resto que entrou dos pedidos${vendas.semEntregas ? ' · lendo as entregas…' : ''} · lido ${quando(vendas.atualizadoEm)}` : erroDasVendas ? '' : 'Lendo os recebimentos no Nomus…'}</span>
           <ul className="flex flex-wrap gap-2.5 text-[11px] text-neutral-600">
             {LEGENDA.map(([nome, cor]) => <li key={nome} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${cor}`} />{nome}</li>)}
           </ul>
