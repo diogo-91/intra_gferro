@@ -66,8 +66,8 @@ function GraficoVazio({ dias }: { dias: number }) {
 
 export function FluxoDeCaixa() {
   const [quantidade, setQuantidade] = useState<number>(PERIODO_PADRAO);
-  // Começa no dia 1º do mês, para aparecer o que já entrou.
-  const [inicio, setInicio] = useState(() => `${hojeAqui().slice(0, 8)}01`);
+  // O dia 1 do período é hoje.
+  const [inicio, setInicio] = useState(hojeAqui);
   const [vendas, setVendas] = useState<RespostaVendasDoFluxo | null>(null);
   const [erro, setErro] = useState('');
   const hoje = hojeAqui();
