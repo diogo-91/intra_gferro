@@ -1,11 +1,14 @@
 // Dashboard > Financeiro > Fluxo de Caixa (servidor): o dinheiro que entrou dos pedidos, dia a dia, lido nos recebimentos
 // do Nomus. A tela não espera o Nomus: recebe "carregando" na primeira leitura e depois o retrato, relido por baixo.
 // O saldo do começo de cada dia é digitado na tela e fica em data/fluxo-de-caixa.json.
+// A aba "Programado" usa o "a receber" de cada dia da Programação de produção (serviço PCP).
 
 import { mkdir, readFile, rename, writeFile } from 'fs/promises';
 import path from 'path';
 import { lerEntradasDePedidos } from './nomus';
-import { somarEntradasPorDia, type EntradaDePedido, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo, type VendasDoDia } from './src/fluxoDeCaixa';
+import { lerProgramacaoDoMes } from './programacaoProducao';
+import type { ProgramacaoDoMes } from './src/programacaoProducao';
+import { recebiveisDaProgramacao, somarEntradasPorDia, type EntradaDePedido, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo, type VendasDoDia } from './src/fluxoDeCaixa';
 
 export class ErroFluxoDeCaixa extends Error {
   constructor(mensagem: string, public readonly status = 400) {
@@ -17,11 +20,12 @@ export interface FontesFluxoDeCaixa {
   nomus: (inicio: string, fim: string) => Promise<EntradaDePedido[]>;
   hoje: () => string;
   pasta: () => string;
+  programacao: (mes: string) => Promise<ProgramacaoDoMes>;
 }
 
 interface Saldos { saldos: Record<string, { valor: number; por: string; em: string }> }
 
-const FONTES: FontesFluxoDeCaixa = { nomus: lerEntradasDePedidos, hoje: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), pasta: () => path.join(process.cwd(), 'data') };
+const FONTES: FontesFluxoDeCaixa = { nomus: lerEntradasDePedidos, hoje: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), pasta: () => path.join(process.cwd(), 'data'), programacao: lerProgramacaoDoMes };
 const dataValida = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && d >= PRIMEIRA_DATA;
 const VALIDADE_MS = 10 * 60_000;
 const PRIMEIRA_DATA = '2024-01-01';
@@ -58,6 +62,20 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
     }
     if (Date.now() - retrato.atualizadoEm > VALIDADE_MS) void ler(inicio);
     return { porDia: retrato.porDia, atualizadoEm: new Date(retrato.atualizadoEm).toISOString() };
+  }
+
+  /** A programação vai do mês atual até 2 meses à frente; é lida na hora, para valer o que está na tela do PCP. */
+  async function recebiveis(): Promise<RespostaRecebiveisDoFluxo> {
+    const [ano, mes] = fontes.hoje().split('-').map(Number);
+    const meses = [0, 1, 2].map((n) => new Date(Date.UTC(ano, mes - 1 + n, 1)).toISOString().slice(0, 7));
+    try {
+      const programacoes = await Promise.all(meses.map((m) => fontes.programacao(m)));
+      return recebiveisDaProgramacao(programacoes.flatMap((p) => p.semanas.flatMap((s) => s.dias)));
+    } catch (erro: any) {
+      console.error('[fluxo de caixa] não leu a programação:', erro?.message ?? erro);
+      // Só as mensagens do próprio serviço (com status) vão para a tela.
+      throw new ErroFluxoDeCaixa(erro?.status ? erro.message : 'Não foi possível ler a programação de produção.', 502);
+    }
   }
 
   const arquivo = () => path.join(fontes.pasta(), 'fluxo-de-caixa.json');
@@ -99,7 +117,7 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
     return saldo(data);
   }
 
-  return { vendas, ler, saldo, informarSaldo };
+  return { vendas, ler, recebiveis, saldo, informarSaldo };
 }
 
 export const fluxoDeCaixa = criarFluxoDeCaixa();

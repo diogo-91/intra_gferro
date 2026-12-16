@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BarChart3, Calculator, CalendarDays, CircleCheck, Handshake, Landmark, Lightbulb, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
-import { agruparPorMes, calcularSaldos, diasDoPeriodo, lerValorEmReais, PERIODO_PADRAO, PERIODOS_EM_DIAS, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from '../fluxoDeCaixa';
+import { agruparPorMes, calcularSaldos, diasDoPeriodo, lerValorEmReais, PERIODO_PADRAO, PERIODOS_EM_DIAS, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from '../fluxoDeCaixa';
 
 // Fluxo de Caixa (Dashboard Financeiro). Saldo final de cada dia = saldo inicial + vendas + recebíveis − matéria prima −
 // custos, e ele é o saldo inicial do dia seguinte. O saldo do dia 1 é digitado na tela; as vendas são o dinheiro que entrou
 // dos pedidos (não o valor do pedido). Recebíveis, matéria prima e custos ainda não têm fonte: mostram "—" e contam zero.
+// Na aba "Programado" os recebíveis são o "a receber" de cada dia da Programação de produção; o resto ainda sem regra.
 
 const VAZIO = '—';
 
@@ -101,6 +102,8 @@ export function FluxoDeCaixa() {
   const [aba, setAba] = useState<(typeof ABAS)[number][0]>('caixa');
   const [saldo, setSaldo] = useState<(RespostaSaldoDoFluxo & { data: string }) | null>(null);
   const [erroDoSaldo, setErroDoSaldo] = useState('');
+  const [recebiveis, setRecebiveis] = useState<RespostaRecebiveisDoFluxo | null>(null);
+  const [erroDosRecebiveis, setErroDosRecebiveis] = useState('');
   const hoje = hojeAqui();
   const dias = useMemo(() => diasDoPeriodo(inicio, quantidade), [inicio, quantidade]);
   const meses = useMemo(() => agruparPorMes(dias), [dias]);
@@ -126,6 +129,28 @@ export function FluxoDeCaixa() {
     void buscar();
     return () => { ativo = false; clearTimeout(espera); };
   }, [inicio]);
+
+  // A programação só é pedida quando a aba é aberta, e relida a cada 5 minutos enquanto ela estiver na tela.
+  useEffect(() => {
+    if (aba !== 'programado') return;
+    let ativo = true;
+    let espera: ReturnType<typeof setTimeout>;
+    const buscar = async () => {
+      try {
+        const resposta = await fetch('/api/financeiro/fluxo-caixa/recebiveis');
+        const corpo = await resposta.json().catch(() => null);
+        if (!resposta.ok || !corpo) throw new Error(corpo?.error || `Recebíveis: o servidor respondeu ${resposta.status}.`);
+        if (!ativo) return;
+        setRecebiveis(corpo);
+        setErroDosRecebiveis('');
+      } catch (e: any) {
+        if (ativo) setErroDosRecebiveis(e.message);
+      }
+      if (ativo) espera = setTimeout(buscar, 5 * 60_000);
+    };
+    void buscar();
+    return () => { ativo = false; clearTimeout(espera); };
+  }, [aba]);
 
   const pedirSaldo = async (data: string, opcoes?: RequestInit) => {
     const resposta = await fetch(opcoes ? '/api/financeiro/fluxo-caixa/saldo' : `/api/financeiro/fluxo-caixa/saldo?data=${data}`, opcoes);
@@ -177,9 +202,20 @@ export function FluxoDeCaixa() {
   const celulaDeSaldo = (i: number, qual: 'inicial' | 'final') =>
     saldos ? { texto: semCentavos(saldos[i][qual]), dica: `${dataBr(dias[i])}: ${reais(saldos[i][qual])}`, negativo: saldos[i][qual] < 0 } : { texto: semConta, dica: undefined, negativo: false };
 
-  // A aba "Programado" ainda não tem regras: a tabela é a mesma, sem valor nenhum.
+  // Aba "Programado": por enquanto só a linha de recebíveis tem regra; as outras ficam sem valor.
   const programado = aba === 'programado';
   const semRegra = { texto: VAZIO, dica: undefined, negativo: false };
+  const celulaDeRecebiveis = (dia: string) => {
+    if (!recebiveis) return { ...semRegra, texto: erroDosRecebiveis ? VAZIO : '…' };
+    if (!recebiveis.de || !recebiveis.ate || dia < recebiveis.de || dia > recebiveis.ate) return semRegra;
+    const doDia = recebiveis.porDia[dia];
+    if (!doDia) return { ...semRegra, texto: '0', dica: `${dataBr(dia)}: nada a receber na programação` };
+    return { ...semRegra, texto: semCentavos(doDia.valor), dica: `${dataBr(dia)}: ${reais(doDia.valor)} de ${doDia.pedidos} ${doDia.pedidos === 1 ? 'pedido programado' : 'pedidos programados'}` };
+  };
+  const totalProgramado = dias.reduce((soma, d) => soma + (recebiveis?.porDia[d]?.valor ?? 0), 0);
+  const notaDoProgramado = recebiveis?.ate
+    ? `Recebíveis = a receber da Programação PCP · ${reais(totalProgramado)} no período, programado até ${diaMes(recebiveis.ate)}`
+    : recebiveis ? 'Não há produção programada' : erroDosRecebiveis ? '' : 'Lendo a programação…';
 
   const caixa = 'flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 shadow-sm';
   const painel = 'min-w-0 rounded-xl border border-neutral-200 bg-white p-3 shadow-sm';
@@ -211,7 +247,7 @@ export function FluxoDeCaixa() {
         </div>
       </div>
 
-      {[erro, erroDoSaldo].filter(Boolean).map((m) => <div key={m} role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{m}</div>)}
+      {[erro, erroDoSaldo, programado ? erroDosRecebiveis : ''].filter(Boolean).map((m) => <div key={m} role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{m}</div>)}
 
       <section className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6" aria-label="Indicadores">
         {CARTOES.map(({ rotulo, icone: Icone, fundo, cor, titulo }) => (
@@ -255,7 +291,7 @@ export function FluxoDeCaixa() {
               ))}
             </div>
           </div>
-          <span className="text-[11px] text-neutral-400">{programado ? 'Programado: aguardando as regras' : vendas?.atualizadoEm ? `Vendas = dinheiro que entrou dos pedidos · lido às ${new Date(vendas.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : erro ? '' : 'Lendo os recebimentos no Nomus…'}</span>
+          <span className="text-[11px] text-neutral-400">{programado ? notaDoProgramado : vendas?.atualizadoEm ? `Vendas = dinheiro que entrou dos pedidos · lido às ${new Date(vendas.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : erro ? '' : 'Lendo os recebimentos no Nomus…'}</span>
           <ul className="flex flex-wrap gap-2.5 text-[11px] text-neutral-600">
             {LEGENDA.map(([nome, cor]) => <li key={nome} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${cor}`} />{nome}</li>)}
           </ul>
@@ -280,7 +316,7 @@ export function FluxoDeCaixa() {
                 <tr key={rotulo}>
                   <th scope="row" className={`${primeiraColuna} border-b bg-white py-1 font-bold text-neutral-800`}><span className="flex items-center gap-1.5"><Icone className={`h-3.5 w-3.5 shrink-0 ${cor}`} aria-hidden="true" />{rotulo}</span></th>
                   {dias.map((d, i) => {
-                    const { texto, dica, negativo } = programado ? semRegra : rotulo === 'Saldo Inicial' ? celulaDeSaldo(i, 'inicial') : { ...(rotulo === 'Vendas' ? celulaDeVendas(d) : { texto: VAZIO, dica: undefined }), negativo: false };
+                    const { texto, dica, negativo } = programado ? (rotulo === 'Recebíveis' ? celulaDeRecebiveis(d) : semRegra) : rotulo === 'Saldo Inicial' ? celulaDeSaldo(i, 'inicial') : { ...(rotulo === 'Vendas' ? celulaDeVendas(d) : { texto: VAZIO, dica: undefined }), negativo: false };
                     return <td key={d} title={dica} className={`whitespace-nowrap border-b border-r border-neutral-200 px-1 py-1 text-center tabular-nums ${negativo ? 'font-bold text-red-600' : dica && texto !== '0' ? 'font-bold text-neutral-900' : ''}`}>{texto}</td>;
                   })}
                 </tr>

@@ -54,6 +54,24 @@ export interface RespostaVendasDoFluxo {
   carregando?: boolean;
 }
 
+export interface RespostaRecebiveisDoFluxo {
+  /** O "a receber" de cada dia da Programação de produção, como está hoje: valor e quantos pedidos. */
+  porDia: Record<string, VendasDoDia>;
+  /** Primeiro e último dia com programação; fora disso não há o que mostrar. */
+  de: string | null;
+  ate: string | null;
+}
+
+/** Os mesmos números dos cartões da Programação diária: o "a receber" no dia da produção. */
+export function recebiveisDaProgramacao(programados: { dia: string; aReceber: number; pedidos: { aReceberNoDia: number }[] }[]): RespostaRecebiveisDoFluxo {
+  const porDia: Record<string, VendasDoDia> = {};
+  for (const { dia, aReceber, pedidos } of programados) {
+    if (aReceber > 0) porDia[dia] = { valor: aReceber, pedidos: pedidos.filter((p) => p.aReceberNoDia > 0).length };
+  }
+  const datas = programados.map((d) => d.dia).sort();
+  return { porDia, de: datas[0] ?? null, ate: datas[datas.length - 1] ?? null };
+}
+
 /** O que entra e o que sai num dia. Matéria prima e custos vêm positivos: a conta é que os tira. */
 export interface MovimentoDoDia { vendas: number; recebiveis: number; materiaPrima: number; custos: number }
 

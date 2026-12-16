@@ -7,6 +7,7 @@ import { criarFluxoDeCaixa } from './fluxoDeCaixa';
 import { agruparPorMes, calcularSaldos, diasDoPeriodo, lerValorEmReais, somarEntradasPorDia } from './src/fluxoDeCaixa';
 
 const pasta = () => 'nao-usada';
+const programacao = async () => ({ semanas: [] }) as any;
 
 test('período: 100 dias seguidos, agrupados por mês com o ano', () => {
   const dias = diasDoPeriodo('2026-12-01', 100);
@@ -22,7 +23,7 @@ test('vendas do dia: soma o dinheiro que entrou e conta cada pedido uma vez', ()
 
 test('a tela não espera o Nomus: primeiro "carregando", depois os valores', async () => {
   const pedidas: string[][] = [];
-  const fluxo = criarFluxoDeCaixa({ pasta, hoje: () => '2026-12-16', nomus: async (inicio, fim) => { pedidas.push([inicio, fim]); return [{ dia: '2026-12-02', numero: 10, valor: 500 }]; } });
+  const fluxo = criarFluxoDeCaixa({ programacao, pasta, hoje: () => '2026-12-16', nomus: async (inicio, fim) => { pedidas.push([inicio, fim]); return [{ dia: '2026-12-02', numero: 10, valor: 500 }]; } });
   assert.equal((await fluxo.vendas('2026-12-01')).carregando, true);
   await fluxo.ler('2026-12-01');
   const pronto = await fluxo.vendas('2026-12-01');
@@ -33,7 +34,7 @@ test('a tela não espera o Nomus: primeiro "carregando", depois os valores', asy
 
 test('falha do Nomus vira erro, e o pedido seguinte tenta de novo', async () => {
   let vez = 0;
-  const fluxo = criarFluxoDeCaixa({ pasta, hoje: () => '2026-12-16', nomus: async () => { if (++vez === 1) throw new Error('429'); return []; } });
+  const fluxo = criarFluxoDeCaixa({ programacao, pasta, hoje: () => '2026-12-16', nomus: async () => { if (++vez === 1) throw new Error('429'); return []; } });
   await fluxo.vendas('2026-12-01');
   await new Promise((r) => setTimeout(r, 5));
   await assert.rejects(fluxo.vendas('2026-12-01'), /Nomus/);
@@ -56,7 +57,7 @@ test('valor digitado em reais', () => {
 test('saldo informado fica guardado por dia', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'fluxo-'));
   try {
-    const criar = () => criarFluxoDeCaixa({ pasta: () => dir, hoje: () => '2026-12-16', nomus: async () => [] });
+    const criar = () => criarFluxoDeCaixa({ programacao, pasta: () => dir, hoje: () => '2026-12-16', nomus: async () => [] });
     await criar().informarSaldo('2026-12-16', 1000.456, 'teste');
     assert.deepEqual(await criar().saldo('2026-12-16'), { valor: 1000.46, ultimo: null });
     assert.deepEqual(await criar().saldo('2026-12-17'), { valor: null, ultimo: { data: '2026-12-16', valor: 1000.46 } });
@@ -65,4 +66,13 @@ test('saldo informado fica guardado por dia', async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('programado: o "a receber" de cada dia da programação, do mês atual e dos 2 seguintes', async () => {
+  const meses: string[] = [];
+  const dia = (data: string, ...saldos: number[]) => ({ dia: data, aReceber: saldos.reduce((a, b) => a + b, 0), pedidos: saldos.map((aReceberNoDia) => ({ aReceberNoDia })) });
+  const porMes: Record<string, unknown> = { '2026-12': { semanas: [{ dias: [dia('2026-12-16', 100, 0, 50), dia('2026-12-17', 0)] }] }, '2027-02': { semanas: [{ dias: [dia('2027-02-01', 7)] }] } };
+  const fluxo = criarFluxoDeCaixa({ pasta, hoje: () => '2026-12-16', nomus: async () => [], programacao: async (mes) => { meses.push(mes); return (porMes[mes] ?? { semanas: [] }) as any; } });
+  assert.deepEqual(await fluxo.recebiveis(), { porDia: { '2026-12-16': { valor: 150, pedidos: 2 }, '2027-02-01': { valor: 7, pedidos: 1 } }, de: '2026-12-16', ate: '2027-02-01' });
+  assert.deepEqual(meses, ['2026-12', '2027-01', '2027-02']);
 });

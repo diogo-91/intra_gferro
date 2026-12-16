@@ -1557,6 +1557,14 @@ Contexto da GFERRO:
     if (!conhecido) console.error(mensagem, error?.message ?? error);
     res.status(conhecido ? error.status : 500).json({ error: conhecido ? error.message : mensagem });
   };
+  app.get('/api/financeiro/fluxo-caixa/recebiveis', async (_req, res) => {
+    try {
+      res.json(await fluxoDeCaixa.recebiveis());
+    } catch (error: any) {
+      erroDoFluxo(res, error, 'Não foi possível carregar os recebíveis da programação.');
+    }
+  });
+
   app.get('/api/financeiro/fluxo-caixa/saldo', async (req, res) => {
     try {
       res.json(await fluxoDeCaixa.saldo(req.query.data));
