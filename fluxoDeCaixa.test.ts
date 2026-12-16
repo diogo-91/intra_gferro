@@ -135,11 +135,33 @@ test('matéria prima: o pago no dia do pagamento; o a pagar, de hoje em diante',
   const fluxo = criarFluxoDeCaixa({
     entregas, programacao, pasta, hoje: () => '2026-12-16', nomus: async () => [],
     pagamentos: async () => [{ dia: '2026-12-16', valor: 0.1 }, { dia: '2026-12-16', valor: 0.2 }],
-    aPagar: async () => [{ id: 'a', vencimento: '10/12/2026', valor: 50 }, { id: 'b', vencimento: '18/12/2026', valor: 1000 }],
+    aPagar: async () => [{ id: 'a', fornecedor: 'X', vencimento: '10/12/2026', valor: 50 }, { id: 'b', fornecedor: 'Y', vencimento: '18/12/2026', valor: 1000 }],
   });
   assert.equal((await fluxo.materiaPrimaPaga('2026-12-16')).carregando, true);
   assert.equal((await fluxo.materiaPrimaAPagar()).carregando, true);
   await new Promise((r) => setTimeout(r, 80));
   assert.deepEqual((await fluxo.materiaPrimaPaga('2026-12-16')).porDia, { '2026-12-16': { valor: 0.3, contas: 2 } });
   assert.deepEqual((await fluxo.materiaPrimaAPagar()).porDia, { '2026-12-18': { valor: 1000, contas: 1 } });
+}));
+
+test('conta paga sem baixa: entra no pago, sai do a pagar e não conta de novo quando a baixa chega', () => emPastaTemporaria(async (pasta) => {
+  const aberta = async () => [{ id: '7', fornecedor: 'Y', vencimento: '18/12/2026', valor: 3840 }];
+  const criar = (pagos: () => Promise<{ dia: string; valor: number; conta?: string }[]>) => criarFluxoDeCaixa({ entregas, programacao, pasta, hoje: () => '2026-12-16', nomus: async () => [], pagamentos: pagos, aPagar: aberta });
+  const fluxo = criar(async () => []);
+  await fluxo.materiaPrimaPaga('2026-12-16');
+  await fluxo.materiaPrimaAPagar();
+  await new Promise((r) => setTimeout(r, 80));
+  await assert.rejects(fluxo.marcarPaga('7', '2026-12-17', 'teste'), /até hoje/);
+  await fluxo.marcarPaga('7', '2026-12-16', 'teste');
+  assert.deepEqual((await fluxo.materiaPrimaPaga('2026-12-16')).porDia, { '2026-12-16': { valor: 3840, contas: 1 } });
+  assert.deepEqual((await fluxo.materiaPrimaAPagar()).porDia, {});
+  // Com a baixa no Nomus (pagamento da mesma conta), vale só o do Nomus.
+  const depois = criar(async () => [{ dia: '2026-12-16', valor: 3840, conta: '7' }]);
+  await new Promise((r) => setTimeout(r, 50));
+  const cacheAntigo = path.join(pasta(), 'fluxo-de-caixa-cache.json');
+  await writeFile(cacheAntigo, JSON.stringify({ vendas: {}, pagamentos: { '2026-12-16': { atualizadoEm: Date.now(), saidas: [{ dia: '2026-12-16', valor: 3840, conta: '7' }] } } }));
+  const lido = await depois.materiaPrimaPaga('2026-12-16');
+  assert.deepEqual(lido.porDia, { '2026-12-16': { valor: 3840, contas: 1 } });
+  assert.deepEqual(lido.semBaixa, []);
+  await depois.marcarPaga('7', null, 'teste');
 }));

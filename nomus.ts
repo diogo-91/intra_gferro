@@ -1431,7 +1431,7 @@ const GRUPO_DO_CMV = GRUPOS_CLASSIFICACAO_FINANCEIRA['4'];
 const isoDeBr = (data?: string) => (data ?? '').split(' ')[0].split('/').reverse().join('-');
 
 /** O que foi pago de matéria prima (CMV) entre `inicio` e `fim`, no dia do pagamento. */
-export async function lerPagamentosDeMateriaPrima(inicio: string, fim: string): Promise<Array<{ dia: string; valor: number }>> {
+export async function lerPagamentosDeMateriaPrima(inicio: string, fim: string): Promise<Array<{ dia: string; valor: number; conta?: string }>> {
   const { baseUrl, apiKey } = getConfig();
   if (!baseUrl || !apiKey) throw new Error('NOMUS_BASE_URL / NOMUS_API_KEY não configurados no .env');
   const periodo = intervaloQuery('dataPagamento', new Date(`${inicio}T12:00:00`), new Date(`${fim}T12:00:00`));
@@ -1441,7 +1441,7 @@ export async function lerPagamentosDeMateriaPrima(inicio: string, fim: string): 
     if (!p.nomeClassificacaoFinanceira || grupoDaClassificacaoPorNome(p.nomeClassificacaoFinanceira) !== GRUPO_DO_CMV) return [];
     const valor = Math.abs(parseNum(p.valorPago));
     const dia = isoDeBr(p.dataPagamento);
-    return valor > 0 && dia ? [{ dia, valor }] : [];
+    return valor > 0 && dia ? [{ dia, valor, ...(p.idContaPagar != null ? { conta: String(p.idContaPagar) } : {}) }] : [];
   });
 }
 
@@ -1450,7 +1450,7 @@ export async function lerPagamentosDeMateriaPrima(inicio: string, fim: string): 
  * Financeiro. A busca é pelo vencimento, desde 90 dias atrás para pegar o que foi reagendado: a consulta `status=false`
  * devolve só uma parte das contas em aberto. A classificação "4.*" (CMV) vai na consulta, senão a leitura leva minutos.
  */
-export async function lerMateriaPrimaAPagar(hoje: string): Promise<Array<{ id: string; vencimento: string; valor: number }>> {
+export async function lerMateriaPrimaAPagar(hoje: string): Promise<Array<{ id: string; fornecedor: string; vencimento: string; valor: number }>> {
   const { baseUrl, apiKey } = getConfig();
   if (!baseUrl || !apiKey) throw new Error('NOMUS_BASE_URL / NOMUS_API_KEY não configurados no .env');
   const base = new Date(`${hoje}T12:00:00`);
@@ -1462,7 +1462,7 @@ export async function lerMateriaPrimaAPagar(hoje: string): Promise<Array<{ id: s
     if (!c.classificacao || grupoDaClassificacao(c.classificacao) !== GRUPO_DO_CMV) return [];
     const valor = Math.abs(parseNum(c.saldoReceber));
     const vencimento = (c.dataAgendamento || c.dataVencimento || '').split(' ')[0];
-    return valor > 0 && vencimento ? [{ id: String(c.id), vencimento, valor }] : [];
+    return valor > 0 && vencimento ? [{ id: String(c.id), fornecedor: c.nomePessoa || 'Fornecedor', vencimento, valor }] : [];
   });
 }
 

@@ -106,7 +106,7 @@ function GraficoDoSaldo({ dias, saldos }: { dias: string[]; saldos: number[] | n
  * Lê uma rota do fluxo enquanto `ligado`: volta em 4 s se o servidor ainda está lendo, senão a cada 5 minutos. Trocar de
  * rota descarta o que foi lido; desligar (mudar de aba) não.
  */
-function useLeitura<T extends { carregando?: boolean; atualizando?: boolean }>(url: string, ligado = true): { dados: T | null; erro: string } {
+function useLeitura<T extends { carregando?: boolean; atualizando?: boolean }>(url: string, ligado = true, recarga = 0): { dados: T | null; erro: string } {
   const [lido, setLido] = useState<{ url: string; dados: T | null; erro: string }>({ url, dados: null, erro: '' });
   useEffect(() => {
     if (!ligado) return;
@@ -128,7 +128,7 @@ function useLeitura<T extends { carregando?: boolean; atualizando?: boolean }>(u
     };
     void buscar();
     return () => { ativo = false; clearTimeout(espera); };
-  }, [url, ligado]);
+  }, [url, ligado, recarga]);
   return lido.url === url ? lido : { dados: null, erro: '' };
 }
 
@@ -137,8 +137,12 @@ export function FluxoDeCaixa() {
   // O dia 1 do período é hoje.
   const [inicio, setInicio] = useState(hojeAqui);
   const [aba, setAba] = useState<(typeof ABAS)[number][0]>('caixa');
-  const { dados: mpPaga, erro: erroDaMpPaga } = useLeitura<RespostaMateriaPrima>(`/api/financeiro/fluxo-caixa/materia-prima?inicio=${inicio}`, aba === 'caixa');
-  const { dados: mpAPagar, erro: erroDaMpAPagar } = useLeitura<RespostaMateriaPrima>('/api/financeiro/fluxo-caixa/materia-prima-a-pagar', aba === 'programado');
+  // Lista para marcar conta paga sem baixa no Nomus; `recarga` relê depois de marcar ou desfazer.
+  const [lancando, setLancando] = useState(false);
+  const [recarga, setRecarga] = useState(0);
+  const [erroDaMarca, setErroDaMarca] = useState('');
+  const { dados: mpPaga, erro: erroDaMpPaga } = useLeitura<RespostaMateriaPrima>(`/api/financeiro/fluxo-caixa/materia-prima?inicio=${inicio}`, aba === 'caixa', recarga);
+  const { dados: mpAPagar, erro: erroDaMpAPagar } = useLeitura<RespostaMateriaPrima>('/api/financeiro/fluxo-caixa/materia-prima-a-pagar', aba === 'programado' || lancando, recarga);
   const [saldo, setSaldo] = useState<(RespostaSaldoDoFluxo & { data: string }) | null>(null);
   const [erroDoSaldo, setErroDoSaldo] = useState('');
   const { dados: vendas, erro: erroDasVendas } = useLeitura<RespostaVendasDoFluxo>(`/api/financeiro/fluxo-caixa/vendas?inicio=${inicio}`);
@@ -161,6 +165,18 @@ export function FluxoDeCaixa() {
     pedirSaldo(inicio).then((lido) => { if (ativo) setSaldo(lido); }).catch((e) => { if (ativo) setErroDoSaldo(e.message); });
     return () => { ativo = false; };
   }, [inicio]);
+
+  const marcarPaga = async (id: string, dia: string | null) => {
+    try {
+      const resposta = await fetch('/api/financeiro/fluxo-caixa/materia-prima-sem-baixa', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, dia }) });
+      const corpo = await resposta.json().catch(() => null);
+      if (!resposta.ok) throw new Error(corpo?.error || `O servidor respondeu ${resposta.status}.`);
+      setErroDaMarca('');
+      setRecarga((n) => n + 1);
+    } catch (e: any) {
+      setErroDaMarca(e.message);
+    }
+  };
 
   const textoDoSaldo = saldo?.valor == null ? '' : saldo.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
   /** Grava o que foi digitado no cartão "Saldo Inicial"; vazio apaga. */
@@ -280,7 +296,7 @@ export function FluxoDeCaixa() {
         </div>
       </div>
 
-      {[erroDasVendas, erroDoSaldo, erroDaMp, programado ? erroDosRecebiveis : ''].filter(Boolean).map((m) => <div key={m} role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{m}</div>)}
+      {[erroDasVendas, erroDoSaldo, erroDaMp, erroDaMarca, programado ? erroDosRecebiveis : ''].filter(Boolean).map((m) => <div key={m} role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{m}</div>)}
 
       <section className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6" aria-label="Indicadores">
         {CARTOES.map(({ rotulo, icone: Icone, fundo, cor, titulo }) => (
@@ -364,6 +380,31 @@ export function FluxoDeCaixa() {
             </tbody>
           </table>
         </div>
+        {!programado && (
+          <div className="mt-2 space-y-1 text-[11px] text-neutral-700">
+            <button type="button" aria-expanded={lancando} onClick={() => setLancando(!lancando)} className="rounded-md border border-neutral-300 px-2 py-1 font-bold text-neutral-800 hover:bg-yellow-50">
+              {lancando ? 'Fechar a lista' : 'Matéria prima paga sem baixa'}
+            </button>
+            {(mpPaga?.semBaixa ?? []).map((c) => (
+              <p key={c.id} className="flex flex-wrap items-center gap-2">
+                <span>Paga em {diaMes(c.pagaEm)}, sem baixa no Nomus: <b>{c.fornecedor}</b> · {reais(c.valor)} (vence {diaMes(c.dia)})</span>
+                <button type="button" onClick={() => void marcarPaga(c.id, null)} className="font-bold text-red-600 underline">Desfazer</button>
+              </p>
+            ))}
+            {lancando && (!mpAPagar?.contas
+              ? <p className="text-neutral-500">{erroDaMpAPagar ? '' : 'Lendo as contas em aberto no Nomus…'}</p>
+              : (
+                <ul className="max-h-48 divide-y divide-neutral-100 overflow-y-auto rounded-lg border border-neutral-200">
+                  {mpAPagar.contas.map((c) => (
+                    <li key={c.id} className="flex items-center justify-between gap-2 px-2 py-1">
+                      <span className="min-w-0 truncate"><b className="tabular-nums">{dataBr(c.dia)}</b> · {c.fornecedor} · <b className="tabular-nums">{reais(c.valor)}</b></span>
+                      <button type="button" onClick={() => void marcarPaga(c.id, hoje)} className="shrink-0 rounded-md bg-neutral-900 px-2 py-0.5 font-bold text-yellow-400">Pago hoje</button>
+                    </li>
+                  ))}
+                </ul>
+              ))}
+          </div>
+        )}
       </section>
 
       <div className="grid gap-2 xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)]">

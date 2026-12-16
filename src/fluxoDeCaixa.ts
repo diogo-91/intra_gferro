@@ -113,7 +113,17 @@ export function separarRecebidoNaEntrega(entradas: EntradaDePedido[], entregas: 
   return { vendas: entradas.flatMap((e, i) => (centavos[i] > 0 ? [{ ...e, valor: centavos[i] / 100 }] : [])), naEntrega };
 }
 
+/** Conta de matéria prima em aberto no Nomus. */
+export interface ContaDeMateriaPrima { id: string; fornecedor: string; dia: string; valor: number }
+
+/** Conta paga que ainda não teve baixa no Nomus, marcada na tela: `pagaEm` é o dia do pagamento. */
+export interface PagaSemBaixa extends ContaDeMateriaPrima { pagaEm: string }
+
 export interface RespostaMateriaPrima {
+  /** No pago: as marcadas na tela que entram no período. */
+  semBaixa?: PagaSemBaixa[];
+  /** No a pagar: as contas em aberto, para escolher qual já foi paga. */
+  contas?: ContaDeMateriaPrima[];
   /** Matéria prima (CMV) por dia: valor e quantos lançamentos. */
   porDia: Record<string, { valor: number; contas: number }>;
   atualizadoEm: string | null;

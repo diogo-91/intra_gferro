@@ -1581,6 +1581,15 @@ Contexto da GFERRO:
     }
   });
 
+  app.put('/api/financeiro/fluxo-caixa/materia-prima-sem-baixa', async (req, res) => {
+    try {
+      await fluxoDeCaixa.marcarPaga(req.body?.id, req.body?.dia, await nomeDoUsuario(req));
+      res.json({ ok: true });
+    } catch (error: any) {
+      erroDoFluxo(res, error, 'Não foi possível salvar o pagamento.');
+    }
+  });
+
   app.get('/api/financeiro/fluxo-caixa/saldo', async (req, res) => {
     try {
       res.json(await fluxoDeCaixa.saldo(req.query.data));

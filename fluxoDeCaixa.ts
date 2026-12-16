@@ -13,7 +13,7 @@ import { aplicarReprogramacoes } from './reprogramacoes';
 import { lerProgramacaoDoMes } from './programacaoProducao';
 import type { ProgramacaoDoMes } from './src/programacaoProducao';
 import { numeroDoPedido } from './src/entregas';
-import { recebiveisDaProgramacao, separarRecebidoNaEntrega, somarEntradasPorDia, somarPorDia, type RespostaMateriaPrima, type EntradaDePedido, type RecebidoNaEntrega, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from './src/fluxoDeCaixa';
+import { recebiveisDaProgramacao, separarRecebidoNaEntrega, somarEntradasPorDia, somarPorDia, type ContaDeMateriaPrima, type PagaSemBaixa, type RespostaMateriaPrima, type EntradaDePedido, type RecebidoNaEntrega, type RespostaRecebiveisDoFluxo, type RespostaSaldoDoFluxo, type RespostaVendasDoFluxo } from './src/fluxoDeCaixa';
 
 export class ErroFluxoDeCaixa extends Error {
   constructor(mensagem: string, public readonly status = 400) {
@@ -32,10 +32,15 @@ export interface FontesFluxoDeCaixa {
   aPagar: (hoje: string) => Promise<ContaAPagar[]>;
 }
 
-interface Saldos { saldos: Record<string, { valor: number; por: string; em: string }> }
+interface Saldos {
+  saldos: Record<string, { valor: number; por: string; em: string }>;
+  /** Contas de matéria prima pagas sem baixa no Nomus, por número da conta. */
+  semBaixa?: Record<string, PagaSemBaixa & { por: string; em: string }>;
+}
 
-type Saida = { dia: string; valor: number };
-type ContaAPagar = { id: string; vencimento: string; valor: number };
+/** `conta`: número da conta a pagar no Nomus. */
+type Saida = { dia: string; valor: number; conta?: string };
+type ContaAPagar = { id: string; fornecedor: string; vencimento: string; valor: number };
 
 /** O que foi lido por último, com a hora da leitura. */
 interface Cache {
@@ -152,7 +157,7 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
   }
 
   /** Guardado na hora; vencido é relido por baixo. Sem nada guardado: "carregando" (ou a falha, uma vez). */
-  async function materiaPrima<T extends { atualizadoEm: number }>(chave: string, pegar: (c: Cache) => T | undefined, buscar: (c: Cache) => Promise<void>, porDia: (retrato: T) => Promise<RespostaMateriaPrima['porDia']>, validade = VALIDADE_MS): Promise<RespostaMateriaPrima> {
+  async function materiaPrima<T extends { atualizadoEm: number }>(chave: string, pegar: (c: Cache) => T | undefined, buscar: (c: Cache) => Promise<void>, montar: (retrato: T) => Promise<Pick<RespostaMateriaPrima, 'porDia' | 'semBaixa' | 'contas'>>, validade = VALIDADE_MS): Promise<RespostaMateriaPrima> {
     const retrato = pegar(await carregarCache());
     if (!retrato) {
       if (falhas.delete(chave)) throw new ErroFluxoDeCaixa('Não foi possível ler a matéria prima no Nomus.', 502);
@@ -160,7 +165,7 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
       return { porDia: {}, atualizadoEm: null, carregando: true };
     }
     if (venceu(chave, retrato.atualizadoEm, validade)) void renovar(chave, buscar);
-    return { porDia: await porDia(retrato), atualizadoEm: new Date(retrato.atualizadoEm).toISOString(), atualizando: leituras.has(chave) };
+    return { ...(await montar(retrato)), atualizadoEm: new Date(retrato.atualizadoEm).toISOString(), atualizando: leituras.has(chave) };
   }
 
   /** Matéria prima já paga, de `inicio` até hoje. */
@@ -173,18 +178,45 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
       delete todos[inicio];
       todos[inicio] = { atualizadoEm: Date.now(), saidas };
       for (const antigo of Object.keys(todos).slice(0, -INICIOS_GUARDADOS)) delete todos[antigo];
-    }, async (retrato) => somarPorDia(retrato.saidas));
+    }, async (retrato) => {
+      // Marcada na tela vale até o Nomus mostrar o pagamento da mesma conta: aí fica só o do Nomus.
+      const baixadas = new Set(retrato.saidas.map((s) => s.conta));
+      const semBaixa = Object.values((await carregarSaldos()).semBaixa ?? {})
+        .filter((m) => m.pagaEm >= inicio && m.pagaEm <= fontes.hoje() && !baixadas.has(m.id))
+        .map(({ por: _por, em: _em, ...m }) => m);
+      return { porDia: somarPorDia([...retrato.saidas, ...semBaixa.map((m) => ({ dia: m.pagaEm, valor: m.valor }))]), semBaixa };
+    });
   }
 
   /** Matéria prima a pagar de hoje em diante, com os reagendamentos feitos no Planejamento Financeiro. */
   function materiaPrimaAPagar(): Promise<RespostaMateriaPrima> {
-    return materiaPrima('a matéria prima a pagar', (c) => c.aPagar, async (guardado) => {
+    return materiaPrima('a matéria prima a pagar', // Cache de uma versão anterior não tem o fornecedor: lê de novo.
+      (c) => (c.aPagar?.contas.every((conta) => conta.fornecedor) ? c.aPagar : undefined), async (guardado) => {
       guardado.aPagar = { atualizadoEm: Date.now(), contas: await fontes.aPagar(fontes.hoje()) };
     }, async (retrato) => {
-      const contas = await aplicarReprogramacoes(retrato.contas, 'pagar');
+      const marcadas = (await carregarSaldos()).semBaixa ?? {};
+      const contas: ContaDeMateriaPrima[] = (await aplicarReprogramacoes(retrato.contas, 'pagar'))
+        .filter((c) => !marcadas[c.id])
+        .map((c) => ({ id: c.id, fornecedor: c.fornecedor, dia: c.vencimento.split('/').reverse().join('-'), valor: c.valor }))
+        .sort((a, b) => a.dia.localeCompare(b.dia));
       const hoje = fontes.hoje();
-      return somarPorDia(contas.map((c) => ({ dia: c.vencimento.split('/').reverse().join('-'), valor: c.valor })).filter((c) => c.dia >= hoje));
+      return { porDia: somarPorDia(contas.filter((c) => c.dia >= hoje)), contas };
     }, VALIDADE_DO_A_PAGAR_MS);
+  }
+
+  /** Marca uma conta em aberto como paga em `dia` (ainda sem baixa no Nomus); `dia` null desfaz. */
+  async function marcarPaga(id: unknown, dia: unknown, usuario: string): Promise<void> {
+    if (typeof id !== 'string' || !id) throw new ErroFluxoDeCaixa('Conta inválida.');
+    const atuais = await carregarSaldos();
+    const marcadas = (atuais.semBaixa ??= {});
+    if (dia === null) delete marcadas[id];
+    else {
+      if (!dataValida(dia) || dia > fontes.hoje()) throw new ErroFluxoDeCaixa('Informe o dia do pagamento, até hoje.');
+      const conta = (await carregarCache()).aPagar?.contas.find((c) => c.id === id);
+      if (!conta) throw new ErroFluxoDeCaixa('Essa conta não está mais em aberto.', 404);
+      marcadas[id] = { id, fornecedor: conta.fornecedor, dia: conta.vencimento.split('/').reverse().join('-'), valor: conta.valor, pagaEm: dia, por: usuario, em: new Date().toISOString() };
+    }
+    await gravar(arquivo(), () => atuais);
   }
 
   const PROGRAMACAO = 'a programação';
@@ -243,7 +275,7 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
     return saldo(data);
   }
 
-  return { vendas, ler, recebiveis, lerRecebiveis, materiaPrimaPaga, materiaPrimaAPagar, saldo, informarSaldo };
+  return { vendas, ler, recebiveis, lerRecebiveis, materiaPrimaPaga, materiaPrimaAPagar, marcarPaga, saldo, informarSaldo };
 }
 
 export const fluxoDeCaixa = criarFluxoDeCaixa();
