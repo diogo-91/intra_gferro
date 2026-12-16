@@ -12,6 +12,7 @@ import { forcarAtualizacaoDoKanban, getKanbanProducao, getRelatorioProducao, get
 import { lerPainelEstoque } from './estoque';
 import { manterMensagemDeErro } from './erroVisivel';
 import { cancelados, ErroCancelados } from './cancelados';
+import { ErroFluxoDeCaixa, fluxoDeCaixa } from './fluxoDeCaixa';
 import { andamentoDaPergunta, comandarAgente, lerAgente, descartarSemana, estadoDoAssistente, perguntarAoAssistente, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
 import { gerarPdfProgramacao } from './pdfProgramacao';
 import { andamentoPorPedido, comStatusDaFabrica } from './src/utils/andamentoPedidos';
@@ -1537,6 +1538,17 @@ Contexto da GFERRO:
       res.json({ ok: true });
     } catch (error: any) {
       erroCancelados(res, error, 'Não foi possível atualizar a lista.');
+    }
+  });
+
+  // Dashboard > Financeiro > Fluxo de Caixa: o que entrou de dinheiro dos pedidos em cada dia.
+  app.get('/api/financeiro/fluxo-caixa/vendas', async (req, res) => {
+    try {
+      res.json(await fluxoDeCaixa.vendas(req.query.inicio));
+    } catch (error: any) {
+      const conhecido = error instanceof ErroFluxoDeCaixa;
+      if (!conhecido) console.error('Erro no fluxo de caixa:', error?.message ?? error);
+      res.status(conhecido ? error.status : 500).json({ error: conhecido ? error.message : 'Não foi possível carregar as vendas do período.' });
     }
   });
 

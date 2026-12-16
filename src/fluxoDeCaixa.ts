@@ -29,3 +29,27 @@ export function agruparPorMes(dias: string[]): { mes: string; nome: string; dias
   }
   return grupos;
 }
+
+/** Um dinheiro que entrou de um pedido de venda (um recebimento lançado no Nomus). */
+export interface EntradaDePedido { dia: string; numero: number; valor: number }
+
+/** O que entrou num dia: a soma em R$ e de quantos pedidos veio. */
+export interface VendasDoDia { valor: number; pedidos: number }
+
+export function somarEntradasPorDia(entradas: EntradaDePedido[]): Record<string, VendasDoDia> {
+  const dias = new Map<string, { centavos: number; numeros: Set<number> }>();
+  for (const { dia, numero, valor } of entradas) {
+    let soma = dias.get(dia);
+    if (!soma) dias.set(dia, soma = { centavos: 0, numeros: new Set() });
+    soma.centavos += Math.round(valor * 100);
+    soma.numeros.add(numero);
+  }
+  return Object.fromEntries([...dias].map(([dia, s]) => [dia, { valor: s.centavos / 100, pedidos: s.numeros.size }]));
+}
+
+export interface RespostaVendasDoFluxo {
+  porDia: Record<string, VendasDoDia>;
+  /** null enquanto a primeira leitura no Nomus não terminou. */
+  atualizadoEm: string | null;
+  carregando?: boolean;
+}

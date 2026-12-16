@@ -1407,6 +1407,25 @@ export function numeroDoCodigoPedido(texto?: string): number | null {
   return numero ? Number(numero) : null;
 }
 
+/**
+ * Dinheiro que entrou dos pedidos de venda entre as duas datas (AAAA-MM-DD, inclusive): um item por recebimento lançado no
+ * Nomus ("Pedido PD 02529 - Parcela 1 de 2"), no dia em que entrou. Recebimento sem número de pedido fica de fora.
+ */
+export async function lerEntradasDePedidos(inicio: string, fim: string): Promise<Array<{ dia: string; numero: number; valor: number }>> {
+  const { baseUrl, apiKey } = getConfig();
+  if (!baseUrl || !apiKey) throw new Error('NOMUS_BASE_URL / NOMUS_API_KEY não configurados no .env');
+  const periodo = intervaloQuery('dataRecebimento', new Date(`${inicio}T12:00:00`), new Date(`${fim}T12:00:00`));
+  const lidos = await coletarTudo<RecebimentoRaw & { descricaoLancamento?: string; idEmpresa?: number }>('recebimentos', baseUrl, apiKey, comFiltroEmpresa(periodo));
+  const unicos = new Map(lidos.map((r) => [r.id, r]));
+  return [...unicos.values()].flatMap((r) => {
+    if (r.idEmpresa !== undefined && r.idEmpresa !== ID_EMPRESA_GFERRO) return []; // instância compartilhada com a Constelha
+    const numero = numeroDoCodigoPedido(r.descricaoLancamento);
+    const valor = parseNum(r.valorRecebido);
+    const dia = (r.dataRecebimento ?? '').split(' ')[0].split('/').reverse().join('-');
+    return numero && valor > 0 && dia ? [{ dia, numero, valor }] : [];
+  });
+}
+
 /** Fonte do painel operacional: somente pedidos cujos itens continuam liberados. */
 export async function buscarPedidosLiberadosParaGestao(dataInicio = '2019-12-31T23:59:59'): Promise<FontePedidoGestao[]> {
   const { baseUrl, apiKey } = getConfig();

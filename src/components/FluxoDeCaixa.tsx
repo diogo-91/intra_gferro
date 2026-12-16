@@ -1,15 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BarChart3, Calculator, CalendarDays, CircleCheck, Handshake, Landmark, Lightbulb, Package, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
-import { agruparPorMes, diasDoPeriodo, PERIODO_PADRAO, PERIODOS_EM_DIAS } from '../fluxoDeCaixa';
+import { agruparPorMes, diasDoPeriodo, PERIODO_PADRAO, PERIODOS_EM_DIAS, type RespostaVendasDoFluxo } from '../fluxoDeCaixa';
 
-// Fluxo de Caixa (Dashboard Financeiro): por enquanto só o desenho da tela. Nenhum valor é buscado nem calculado:
-// todo lugar de número mostra "—".
+// Fluxo de Caixa (Dashboard Financeiro). Por enquanto só as vendas têm valor: o dinheiro que entrou dos pedidos em cada
+// dia (não o valor do pedido). Os outros lugares de número mostram "—".
 
 const VAZIO = '—';
 
+const ROTULO_DAS_ENTRADAS = 'Total Entradas (Vendas)';
+
 const CARTOES = [
   { rotulo: 'Saldo Inicial', icone: Wallet, fundo: 'border-yellow-300 bg-yellow-50', cor: 'text-yellow-600', titulo: 'text-neutral-900' },
-  { rotulo: 'Total Entradas (Vendas)', icone: TrendingUp, fundo: 'border-emerald-200 bg-emerald-50', cor: 'text-emerald-600', titulo: 'text-emerald-900' },
+  { rotulo: ROTULO_DAS_ENTRADAS, icone: TrendingUp, fundo: 'border-emerald-200 bg-emerald-50', cor: 'text-emerald-600', titulo: 'text-emerald-900' },
   { rotulo: 'Total Recebíveis', icone: Handshake, fundo: 'border-violet-200 bg-violet-50', cor: 'text-violet-600', titulo: 'text-violet-900' },
   { rotulo: 'Matéria Prima (Boleto)', icone: Package, fundo: 'border-orange-200 bg-orange-50', cor: 'text-orange-600', titulo: 'text-orange-900' },
   { rotulo: 'Total Custos', icone: Calculator, fundo: 'border-red-200 bg-red-50', cor: 'text-red-600', titulo: 'text-red-900' },
@@ -38,6 +40,9 @@ const hojeAqui = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+/** Nas colunas dos dias, sem centavos, para caber. */
+const semCentavos = (v: number) => Math.round(v).toLocaleString('pt-BR');
 const dataBr = (dia: string) => `${dia.slice(8)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
 const diaMes = (dia: string) => `${dia.slice(8)}/${dia.slice(5, 7)}`;
 
@@ -61,9 +66,47 @@ function GraficoVazio({ dias }: { dias: number }) {
 
 export function FluxoDeCaixa() {
   const [quantidade, setQuantidade] = useState<number>(PERIODO_PADRAO);
-  const [inicio, setInicio] = useState(hojeAqui);
+  // Começa no dia 1º do mês, para aparecer o que já entrou.
+  const [inicio, setInicio] = useState(() => `${hojeAqui().slice(0, 8)}01`);
+  const [vendas, setVendas] = useState<RespostaVendasDoFluxo | null>(null);
+  const [erro, setErro] = useState('');
+  const hoje = hojeAqui();
   const dias = useMemo(() => diasDoPeriodo(inicio, quantidade), [inicio, quantidade]);
   const meses = useMemo(() => agruparPorMes(dias), [dias]);
+
+  useEffect(() => {
+    let ativo = true;
+    let espera: ReturnType<typeof setTimeout>;
+    setVendas(null);
+    setErro('');
+    const buscar = async () => {
+      try {
+        const resposta = await fetch(`/api/financeiro/fluxo-caixa/vendas?inicio=${inicio}`);
+        const corpo = await resposta.json().catch(() => null);
+        if (!resposta.ok || !corpo) throw new Error(corpo?.error || `Não foi possível carregar (o servidor respondeu ${resposta.status}).`);
+        if (!ativo) return;
+        setVendas(corpo);
+        setErro('');
+        espera = setTimeout(buscar, corpo.carregando ? 4_000 : 5 * 60_000);
+      } catch (e: any) {
+        if (ativo) setErro(e.message);
+      }
+    };
+    void buscar();
+    return () => { ativo = false; clearTimeout(espera); };
+  }, [inicio]);
+
+  const lido = !!vendas && !vendas.carregando;
+  // Só o que entrou até hoje e cabe no período escolhido.
+  const totalVendas = dias.reduce((soma, d) => soma + (vendas?.porDia[d]?.valor ?? 0), 0);
+  const textoDoTotal = lido ? reais(totalVendas) : erro ? `R$ ${VAZIO}` : 'lendo…';
+  const celulaDeVendas = (dia: string) => {
+    if (dia > hoje) return { texto: VAZIO, dica: undefined };
+    if (!lido) return { texto: erro ? VAZIO : '…', dica: undefined };
+    const doDia = vendas.porDia[dia];
+    if (!doDia) return { texto: '0', dica: `${dataBr(dia)}: nada entrou` };
+    return { texto: semCentavos(doDia.valor), dica: `${dataBr(dia)}: ${reais(doDia.valor)} de ${doDia.pedidos} ${doDia.pedidos === 1 ? 'pedido' : 'pedidos'}` };
+  };
 
   const caixa = 'flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 shadow-sm';
   const painel = 'min-w-0 rounded-xl border border-neutral-200 bg-white p-3 shadow-sm';
@@ -88,12 +131,14 @@ export function FluxoDeCaixa() {
           </label>
           <div className={caixa}>
             <CalendarDays className="h-3.5 w-3.5 text-neutral-900" aria-hidden="true" />
-            <input type="date" defaultValue={inicio} aria-label="Início do período" onChange={(e) => { if (e.target.value >= '2020-01-01') setInicio(e.target.value); }} className="bg-transparent text-xs font-bold tabular-nums text-neutral-900 focus:outline-none" />
+            <input type="date" defaultValue={inicio} aria-label="Início do período" onChange={(e) => { if (e.target.value >= '2024-01-01') setInicio(e.target.value); }} className="bg-transparent text-xs font-bold tabular-nums text-neutral-900 focus:outline-none" />
             <ArrowRight className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
             <span className="text-xs font-bold tabular-nums text-neutral-900">{dataBr(dias[dias.length - 1])}</span>
           </div>
         </div>
       </div>
+
+      {erro && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{erro}</div>}
 
       <section className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6" aria-label="Indicadores">
         {CARTOES.map(({ rotulo, icone: Icone, fundo, cor, titulo }) => (
@@ -101,7 +146,7 @@ export function FluxoDeCaixa() {
             <Icone className={`h-5 w-5 shrink-0 ${cor}`} aria-hidden="true" />
             <div className="min-w-0">
               <span className={`block text-[11px] font-semibold leading-tight ${titulo}`}>{rotulo}</span>
-              <strong className={`mt-0.5 block text-sm font-black tabular-nums ${titulo}`}>R$ {VAZIO}</strong>
+              <strong className={`mt-0.5 block text-sm font-black tabular-nums ${titulo}`}>{rotulo === ROTULO_DAS_ENTRADAS ? textoDoTotal : `R$ ${VAZIO}`}</strong>
             </div>
           </div>
         ))}
@@ -117,6 +162,7 @@ export function FluxoDeCaixa() {
       <section className={painel}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className={tituloDoPainel}><CalendarDays className="h-4 w-4" aria-hidden="true" /> Linha do Tempo - Fluxo de Caixa</h2>
+          <span className="text-[11px] text-neutral-400">{vendas?.atualizadoEm ? `Vendas = dinheiro que entrou dos pedidos · lido às ${new Date(vendas.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : erro ? '' : 'Lendo os recebimentos no Nomus…'}</span>
           <ul className="flex flex-wrap gap-2.5 text-[11px] text-neutral-600">
             {LEGENDA.map(([nome, cor]) => <li key={nome} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${cor}`} />{nome}</li>)}
           </ul>
@@ -133,14 +179,17 @@ export function FluxoDeCaixa() {
                 ))}
               </tr>
               <tr>
-                {dias.map((d) => <th key={d} className="min-w-11 border-r border-white/20 px-1 py-1 font-bold tabular-nums">{diaMes(d)}</th>)}
+                {dias.map((d) => <th key={d} title={d === hoje ? 'Hoje' : undefined} className={`min-w-11 border-r border-white/20 px-1 py-1 font-bold tabular-nums ${d === hoje ? 'bg-yellow-400 text-black' : ''}`}>{diaMes(d)}</th>)}
               </tr>
             </thead>
             <tbody className="text-neutral-400">
               {LINHAS.map(({ rotulo, icone: Icone, cor }) => (
                 <tr key={rotulo}>
                   <th scope="row" className={`${primeiraColuna} border-b bg-white py-1 font-bold text-neutral-800`}><span className="flex items-center gap-1.5"><Icone className={`h-3.5 w-3.5 shrink-0 ${cor}`} aria-hidden="true" />{rotulo}</span></th>
-                  {dias.map((d) => <td key={d} className="border-b border-r border-neutral-200 px-1 py-1 text-center">{VAZIO}</td>)}
+                  {dias.map((d) => {
+                    const { texto, dica } = rotulo === 'Vendas' ? celulaDeVendas(d) : { texto: VAZIO, dica: undefined };
+                    return <td key={d} title={dica} className={`whitespace-nowrap border-b border-r border-neutral-200 px-1 py-1 text-center tabular-nums ${dica && texto !== '0' ? 'font-bold text-neutral-900' : ''}`}>{texto}</td>;
+                  })}
                 </tr>
               ))}
               <tr className="bg-yellow-100 font-black text-neutral-900">
@@ -167,7 +216,7 @@ export function FluxoDeCaixa() {
             {RESUMO.map(({ rotulo, icone: Icone, cor }) => (
               <div key={rotulo} className="flex items-center justify-between gap-3">
                 <dt className="flex items-center gap-1.5 text-neutral-700"><Icone className={`h-3.5 w-3.5 shrink-0 ${cor}`} aria-hidden="true" />{rotulo}</dt>
-                <dd className="font-black tabular-nums text-neutral-900">R$ {VAZIO}</dd>
+                <dd className="font-black tabular-nums text-neutral-900">{rotulo === 'Entradas Totais' ? textoDoTotal : `R$ ${VAZIO}`}</dd>
               </div>
             ))}
           </dl>
