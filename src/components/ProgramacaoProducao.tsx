@@ -50,7 +50,7 @@ const pct = (parte: number, total: number) => (total ? Math.round((parte / total
 
 function mesesDisponiveis(): { id: string; nome: string }[] {
   const hoje = new Date();
-  return [0, 1, 2].map((k) => {
+  return [0, 1, 2, 3].map((k) => {
     const d = new Date(hoje.getFullYear(), hoje.getMonth() + k, 1);
     return { id: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, nome: `${NOMES_MES[d.getMonth()]}/${d.getFullYear()}` };
   });

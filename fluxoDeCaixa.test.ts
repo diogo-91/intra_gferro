@@ -83,16 +83,16 @@ test('saldo informado fica guardado por dia', async () => {
 
 const diaProgramado = (dia: string, ...saldos: number[]) => ({ dia, aReceber: saldos.reduce((a, b) => a + b, 0), pedidos: saldos.map((aReceberNoDia) => ({ aReceberNoDia })) });
 
-test('programado: o "a receber" de cada dia da programação, do mês atual e dos 2 seguintes', () => emPastaTemporaria(async (pasta) => {
+test('programado: o "a receber" de cada dia da programação, do mês atual e dos 3 seguintes', () => emPastaTemporaria(async (pasta) => {
   const meses: string[] = [];
   const porMes: Record<string, unknown> = { '2026-12': { semanas: [{ dias: [diaProgramado('2026-12-16', 100, 0, 50), diaProgramado('2026-12-17', 0)] }] }, '2027-02': { semanas: [{ dias: [diaProgramado('2027-02-01', 7)] }] } };
   const fluxo = criarFluxoDeCaixa({ pagamentos, aPagar, entregas, pasta, hoje: () => '2026-12-16', nomus: async () => [], programacao: async (mes) => { meses.push(mes); return (porMes[mes] ?? { semanas: [] }) as any; } });
   const { atualizadoEm, ...lido } = await fluxo.recebiveis();
   assert.ok(atualizadoEm);
   assert.deepEqual(lido, { porDia: { '2026-12-16': { valor: 150, pedidos: 2 }, '2027-02-01': { valor: 7, pedidos: 1 } }, de: '2026-12-16', ate: '2027-02-01', atualizando: false });
-  assert.deepEqual(meses, ['2026-12', '2027-01', '2027-02']);
+  assert.deepEqual(meses, ['2026-12', '2027-01', '2027-02', '2027-03']);
   await fluxo.recebiveis();
-  assert.equal(meses.length, 3, 'o que acabou de ser lido não é pedido de novo');
+  assert.equal(meses.length, 4, 'o que acabou de ser lido não é pedido de novo');
 }));
 
 test('cache: depois de reiniciar, responde com o guardado e relê por baixo o que venceu', () => emPastaTemporaria(async (pasta) => {

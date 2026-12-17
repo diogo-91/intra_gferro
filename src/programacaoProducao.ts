@@ -227,7 +227,7 @@ export interface PedidoDisponivel {
   onde: { inicio: string; nome: string; gravada: boolean } | null;
 }
 
-/** Semana para onde um pedido pode ser transferido (do mês atual até 2 meses à frente). */
+/** Semana para onde um pedido pode ser transferido (do mês atual até 3 meses à frente). */
 export interface DestinoTransferencia {
   inicio: string;
   nome: string;

@@ -100,7 +100,7 @@ export async function lerPeriodoDaProgramacao(inicio: string, fim: string) {
   }
   const meses: string[] = [];
   for (let mes = mesDe < mesAtual ? mesAtual : mesDe; mes <= mesAte; mes = proximoMes(mes)) {
-    if (meses.push(mes) > 3) throw Object.assign(new Error('A programação vai até 2 meses à frente.'), { status: 400 });
+    if (meses.push(mes) > 4) throw Object.assign(new Error('A programação vai até 3 meses à frente.'), { status: 400 });
   }
   const noPeriodo = (data: string) => data >= inicio && data <= fim;
   const itens = (await Promise.all(meses.map(lerProgramacaoDoMes)))

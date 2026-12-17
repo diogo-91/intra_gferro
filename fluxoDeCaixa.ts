@@ -220,11 +220,11 @@ export function criarFluxoDeCaixa(fontes: FontesFluxoDeCaixa = FONTES) {
   }
 
   const PROGRAMACAO = 'a programação';
-  /** A programação vai do mês atual até 2 meses à frente. */
+  /** A programação vai do mês atual até 3 meses à frente. */
   function lerRecebiveis(): Promise<void> {
     return renovar(PROGRAMACAO, async (guardado) => {
       const [ano, mes] = fontes.hoje().split('-').map(Number);
-      const meses = [0, 1, 2].map((n) => new Date(Date.UTC(ano, mes - 1 + n, 1)).toISOString().slice(0, 7));
+      const meses = [0, 1, 2, 3].map((n) => new Date(Date.UTC(ano, mes - 1 + n, 1)).toISOString().slice(0, 7));
       const programacoes = await Promise.all(meses.map((m) => fontes.programacao(m)));
       guardado.recebiveis = { atualizadoEm: Date.now(), dados: recebiveisDaProgramacao(programacoes.flatMap((p) => p.semanas.flatMap((s) => s.dias))) };
     });
