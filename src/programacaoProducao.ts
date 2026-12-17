@@ -159,7 +159,22 @@ export interface PedidoProgramado extends Omit<PedidoDoDia, 'parte' | 'aReceberN
   consumo?: Record<string, number>;
 }
 
+/** Pedido cancelado que estava numa semana gravada: não entra em nenhuma conta, só é apontado. */
+export interface PedidoCancelado {
+  numero: number;
+  codigo: string;
+  cliente: string;
+  cidade: string;
+  /** Dia em que estava programado. */
+  dia: string;
+  m2: number;
+  perfil: string;
+  cor: string;
+}
+
 export interface SemanaProgramada {
+  /** Falta quando o serviço de pedidos ainda é o antigo. */
+  cancelados?: PedidoCancelado[];
   /** Corte já começado: a semana foi recalculada com a carteira atual. */
   emAndamento?: boolean;
   /** Gravada pelo PCP (não é mais recalculada); null = calculada pelo agente. */
