@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
+import { LISTAS_DE_PRODUCAO } from '../listasDeProducao';
 import type { ProgramacaoDoMes } from '../programacaoProducao';
 import { situacaoNaLista, type AndamentoDoPedido, type SituacaoNaLista } from '../utils/andamentoPedidos';
 import { achouNaBusca, type OrdemDeServico } from '../utils/ordensImpressas';
@@ -24,7 +25,7 @@ interface Props {
 }
 
 /** Os pedidos de uma lista de produção, na sequência enviada, com o status de cada um. */
-export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica }) => {
+const ListaDeProducao: React.FC<Props> = ({ lista, dados, fabrica }) => {
   const [ordens, setOrdens] = useState<OrdemDeServico[]>([]);
   const [cancelados, setCancelados] = useState<Set<number> | null>(null);
   const [falhouCancelados, setFalhouCancelados] = useState(false);
@@ -162,6 +163,23 @@ export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica }) =>
           </div>
         </>
       )}
+    </div>
+  );
+};
+
+/** A aba Listas Programação PCP: um botão por lista enviada e os pedidos da escolhida. */
+export const ProgramacaoListas: React.FC<Omit<Props, 'lista'>> = (props) => {
+  const [escolhida, setEscolhida] = useState(LISTAS_DE_PRODUCAO[0].id);
+  return (
+    <div className="space-y-3">
+      <nav className="flex flex-wrap items-center gap-2" aria-label="Listas de produção">
+        {LISTAS_DE_PRODUCAO.map((l) => (
+          <button key={l.id} type="button" aria-pressed={escolhida === l.id} onClick={() => setEscolhida(l.id)} className={`rounded-full px-4 py-1.5 text-xs font-bold transition active:scale-[0.97] ${escolhida === l.id ? 'bg-yellow-400 text-[#141414]' : 'bg-white ring-1 ring-black/15 hover:bg-[#f9f9f8]'}`}>
+            {l.nome}
+          </button>
+        ))}
+      </nav>
+      <ListaDeProducao lista={LISTAS_DE_PRODUCAO.find((l) => l.id === escolhida)!} {...props} />
     </div>
   );
 };
