@@ -62,10 +62,20 @@ function lembrar<T>(chave: string, buscar: () => Promise<T>): Promise<T> {
 
 const produtoDe = (id: number) => lembrar(`produto:${id}`, () => nomus('GET', `/produtos/${id}`));
 const componentesDe = (id: number) => lembrar(`componentes:${id}`, async () => (await consulta('/componentesListaMateriais', `produtoPai.id=${id}`)) as any[]);
-const roteiroDe = (id: number) => lembrar(`roteiro:${id}`, async () => {
-  const roteiros = (await consulta('/roteirosProduto', `produto.id==${id}`)) as any[];
-  return roteiros.find((r) => r.ativo !== false) ?? null;
-});
+// Toda ordem passa por expedição e logística: são os centros de trabalho 7 e 8 do Nomus.
+const ETAPAS_OBRIGATORIAS = [['expedição', 7], ['logística', 8]] as const;
+
+export const faltaNoRoteiro = (roteiro: any): string[] => ETAPAS_OBRIGATORIAS
+  .filter(([, centro]) => !roteiro?.operacoes?.some((o: any) => Number(o.idCentroTrabalhoPlanejado) === centro))
+  .map(([nome]) => nome);
+
+/** Há produto com mais de um roteiro ativo, e um deles só com o corte: vale o primeiro que tenha as etapas obrigatórias. */
+export function escolherRoteiro(roteiros: any[]): any {
+  const ativos = roteiros.filter((r) => r.ativo !== false);
+  return ativos.find((r) => !faltaNoRoteiro(r).length) ?? ativos[0] ?? null;
+}
+
+const roteiroDe = (id: number) => lembrar(`roteiro:${id}`, async () => escolherRoteiro((await consulta('/roteirosProduto', `produto.id==${id}`)) as any[]));
 
 /** Lista de materiais padrão até a matéria-prima. Os opcionais (cores de tinta) vêm separados, para escolher um. */
 async function materiaisDoProduto(idProduto: number) {
@@ -171,6 +181,7 @@ export async function consultarPedido(numero: unknown): Promise<PedidoOS> {
       entrega: dataDe(item.dataEntrega),
       medidas: String(item.informacoesAdicionaisProduto ?? '').trim(),
       bloqueio: roteiro ? null : 'Produto sem roteiro de produção (não é fabricado).',
+      etapasFaltando: roteiro ? faltaNoRoteiro(roteiro) : [],
       materiais: materiaisDoProdutoNaOrdem(produto?.descricao ?? '', receita.materiais),
       opcoes: receita.opcoes,
       jaCriadas: [...new Set([

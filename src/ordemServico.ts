@@ -14,6 +14,8 @@ export interface ItemOS {
   medidas: string;
   /** Motivo de não dar para criar a ordem (ex.: produto sem roteiro), ou null. */
   bloqueio: string | null;
+  /** Etapas obrigatórias que o roteiro do Nomus não tem ("expedição", "logística"). */
+  etapasFaltando: string[];
   materiais: MaterialOS[];
   /** Componentes "opcionais" da lista: as cores de tinta, uma é escolhida por pedido. */
   opcoes: MaterialOS[];

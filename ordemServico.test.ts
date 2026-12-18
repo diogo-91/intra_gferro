@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { materiaisDoProdutoNaOrdem, montarTexto, sugerirTinta, type ItemOS, type MaterialOS } from './src/ordemServico';
-import { consultarPedido, criarOrdens, listarRegistros } from './ordemServico';
+import { consultarPedido, criarOrdens, escolherRoteiro, faltaNoRoteiro, listarRegistros } from './ordemServico';
 
 const tinta = (codigo: string, descricao: string): MaterialOS => ({ codigo, descricao, unidade: 'KG', porUnidade: 0.2 });
 const TINTAS = [
@@ -60,7 +60,7 @@ test('busca o pedido, cria uma vez, registra e não repete sem confirmação', a
     if (url.pathname === '/contasReceber') return responder(200, contas);
     if (url.pathname === '/ordens') return responder(200, []);
     if (url.pathname.startsWith('/produtos/')) return responder(200, { descricao: `PRODUTO ${url.pathname.split('/')[2]}`, siglaUnidadeMedida: 'M2' });
-    if (url.pathname === '/roteirosProduto') return responder(200, q === 'produto.id==152' ? [{ id: 526, ativo: true }] : []);
+    if (url.pathname === '/roteirosProduto') return responder(200, q === 'produto.id==152' ? [{ id: 525, ativo: true, operacoes: op(1) }, { id: 526, ativo: true, operacoes: op(1, 7, 8) }] : []);
     if (url.pathname === '/componentesListaMateriais') return responder(200, q === 'produtoPai.id=152' ? [
       { qtdeNecessaria: '0,2', listaMateriais: { id: 251, padrao: true, qtdeBase: '1' }, produtoComponente: { id: 617, codigo: '0615', descricao: 'COLA PARA TELHA' } },
       { qtdeNecessaria: '0,2', opcional: true, listaMateriais: { id: 251, padrao: true, qtdeBase: '1' }, produtoComponente: { id: 551, codigo: '0549', descricao: 'TINTA PRETO FOSCO' } },
@@ -83,6 +83,7 @@ test('busca o pedido, cria uma vez, registra e não repete sem confirmação', a
     ];
     assert.equal((await consultarPedido(2138)).aReceber, 803.7);
     assert.equal(pedido.itens[0].bloqueio, null);
+    assert.deepEqual(pedido.itens[0].etapasFaltando, []);
     assert.deepEqual(pedido.itens[0].opcoes.map((o) => o.codigo), ['0549']);
     assert.match(pedido.itens[1].bloqueio!, /sem roteiro/);
 
@@ -105,6 +106,19 @@ test('busca o pedido, cria uma vez, registra e não repete sem confirmação', a
     nomus.close();
     rmSync(pasta, { recursive: true, force: true });
   }
+});
+
+const op = (...centros: number[]) => centros.map((idCentroTrabalhoPlanejado) => ({ idCentroTrabalhoPlanejado }));
+
+test('roteiro: vale o ativo que tem expedição e logística; sem nenhum, avisa o que falta', () => {
+  const soCorte = { id: 1, ativo: true, operacoes: op(1) };
+  const completo = { id: 2, ativo: true, operacoes: op(1, 7, 8) };
+  assert.equal(escolherRoteiro([soCorte, completo]).id, 2);
+  assert.equal(escolherRoteiro([{ ...completo, ativo: false }, soCorte]).id, 1);
+  assert.equal(escolherRoteiro([]), null);
+  assert.deepEqual(faltaNoRoteiro(soCorte), ['expedição', 'logística']);
+  assert.deepEqual(faltaNoRoteiro({ operacoes: op(1, 7) }), ['logística']);
+  assert.deepEqual(faltaNoRoteiro(completo), []);
 });
 
 test('telha simples não leva isolante, cola nem forro, mesmo que o cadastro do Nomus traga', () => {

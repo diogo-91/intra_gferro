@@ -24,7 +24,7 @@ interface Escolha { marcado: boolean; tintas: TintaEscolhida[]; texto: string | 
 
 const escolhaInicial = (item: ItemOS): Escolha => {
   const tinta = sugerirTinta(item.medidas, item.opcoes, item.produto);
-  return { marcado: !item.bloqueio && !item.jaCriadas.length, tintas: tinta ? [tinta] : [], texto: null };
+  return { marcado: !item.bloqueio && !item.jaCriadas.length && !item.etapasFaltando.length, tintas: tinta ? [tinta] : [], texto: null };
 };
 
 const Aviso: React.FC<{ tom?: 'erro' | 'alerta'; children: React.ReactNode }> = ({ tom = 'alerta', children }) => (
@@ -52,6 +52,7 @@ const CartaoDoItem: React.FC<{ pedido: PedidoOS; item: ItemOS; escolha: Escolha;
       </label>
       <div className="mt-3 space-y-3">
         {item.bloqueio && <Aviso>{item.bloqueio}</Aviso>}
+        {item.etapasFaltando.length > 0 && <Aviso tom="erro">O roteiro deste produto no Nomus não tem <b>{item.etapasFaltando.join(' e ')}</b>: a ordem sairia sem essa etapa. Complete o roteiro no Nomus e busque o pedido de novo (o sistema leva até 10 minutos para ver a mudança).</Aviso>}
         {item.jaCriadas.length > 0 && <Aviso>Este item já tem ordem: <b>{item.jaCriadas.join(', ')}</b>. Marque só se quiser criar mesmo assim.</Aviso>}
         {!item.bloqueio && (
           <>
