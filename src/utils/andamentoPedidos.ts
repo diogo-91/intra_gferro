@@ -61,6 +61,14 @@ export function andamentoPorPedido(quadro: KanbanProducao): Record<number, Andam
   return pedidos;
 }
 
+/**
+ * Produção concluída (semana ou dia em verde): todos os pedidos chegaram na expedição ou já saíram da carteira
+ * (entregue ou baixado). Sem pedido nenhum não conta como concluída.
+ */
+export function producaoConcluida(pedidos: { numero: number; foraDaCarteira: boolean }[], andamento: Record<number, AndamentoDoPedido> | null): boolean {
+  return pedidos.length > 0 && pedidos.every((p) => p.foraDaCarteira || andamento?.[p.numero]?.situacao === 'pronto');
+}
+
 /** Cola em cada linha da loja as bolinhas do pedido; sem ordem no Apontamento, a linha avisa em vez de parecer parada. */
 export function comStatusDaFabrica<T extends { codigo: string }>(linhas: T[], andamentos: Record<number, AndamentoDoPedido>): (T & { porSetor?: AndamentoDoPedido['porSetor']; semOrdem?: boolean })[] {
   return linhas.map((linha) => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { CardProducao, KanbanProducao } from '../types';
-import { andamentoPorPedido, comStatusDaFabrica } from './andamentoPedidos';
+import { andamentoPorPedido, comStatusDaFabrica, producaoConcluida } from './andamentoPedidos';
 
 const ordem = (pedido: string, coluna: string, status: CardProducao['status'] = 'AGUARDANDO', etapasConcluidas = 0): CardProducao =>
   ({ idOrdem: 1, nomeOrdem: 'OS', pedido, coluna, status, etapasConcluidas, totalEtapas: 4, tempoGravadoMs: 0 });
@@ -67,4 +67,14 @@ test('a relação da loja recebe as bolinhas pelo número do pedido e avisa quem
   assert.equal(comOrdem.semOrdem, undefined);
   assert.equal(semOrdem.semOrdem, true);
   assert.equal(semOrdem.porSetor, undefined);
+});
+
+test('semana ou dia concluído: todos na expedição ou fora da carteira', () => {
+  const andamento = { 1: { situacao: 'pronto' as const, setores: [] }, 2: { situacao: 'produzindo' as const, setores: ['COLAGEM'] } };
+  const p = (numero: number, foraDaCarteira = false) => ({ numero, foraDaCarteira });
+  assert.equal(producaoConcluida([p(1), p(3, true)], andamento), true);
+  assert.equal(producaoConcluida([p(1), p(2)], andamento), false);
+  assert.equal(producaoConcluida([p(1), p(3)], andamento), false, 'sem ordem no Apontamento não está pronto');
+  assert.equal(producaoConcluida([], andamento), false);
+  assert.equal(producaoConcluida([p(1)], null), false, 'sem resposta do Apontamento não pinta');
 });

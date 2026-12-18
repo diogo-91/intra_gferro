@@ -28,7 +28,7 @@ import {
 import { ProgramacaoCalendario, type PosicaoCalendario } from './ProgramacaoCalendario';
 import { ProgramacaoBusca, type AlvoDaBusca } from './ProgramacaoBusca';
 import { listasDoPedido } from '../listasDeProducao';
-import type { AndamentoDoPedido, SituacaoNaFabrica } from '../utils/andamentoPedidos';
+import { producaoConcluida, type AndamentoDoPedido, type SituacaoNaFabrica } from '../utils/andamentoPedidos';
 import { ProgramacaoCargas, type VisaoDaCarteira } from './ProgramacaoCargas';
 import { ProgramacaoStatus } from './ProgramacaoStatus';
 import { ProgramacaoResumo } from './ProgramacaoResumo';
@@ -981,26 +981,30 @@ export const ProgramacaoProducao: React.FC = () => {
 
           {dados.semanas.length > 0 && (
             <nav className="flex gap-1 overflow-x-auto rounded-xl bg-[#e9e8e4] p-1 print:hidden" aria-label="Semanas">
-              {dados.semanas.map((s, i) => (
+              {dados.semanas.map((s, i) => {
+                const concluida = producaoConcluida(s.dias.flatMap((d) => d.pedidos), fabrica.pedidos);
+                const claro = i === semanaSel ? (concluida ? 'text-white/80' : 'text-neutral-300') : 'text-[#66635d]';
+                return (
                 <button
                   key={s.nome}
                   type="button"
                   aria-pressed={i === semanaSel}
                   onClick={() => { setSemanaSel(i); setDiaSel(0); setRecado(null); setPeriodoEscolhido(null); setDestaque(null); }}
-                  className={`min-w-[190px] flex-1 shrink-0 rounded-lg px-4 py-2 text-left text-sm transition-colors ${i === semanaSel ? 'bg-[#141414] text-white' : 'hover:bg-white/70'}`}
+                  className={`min-w-[190px] flex-1 shrink-0 rounded-lg px-4 py-2 text-left text-sm transition-colors ${concluida ? (i === semanaSel ? 'bg-[#15803d] text-white' : 'bg-[#d5f0de] hover:bg-[#c5e9d1]') : i === semanaSel ? 'bg-[#141414] text-white' : 'hover:bg-white/70'}`}
                 >
                   <span className="flex items-center gap-2">
                     <b>{s.nome.split(' (')[0]}</b>
-                    {(s.emAndamento || s.salva) && (
-                      <span className={`flex items-center gap-1 text-[11px] font-medium ${i === semanaSel ? 'text-neutral-300' : 'text-[#66635d]'}`}>
-                        <i className={`h-1.5 w-1.5 rounded-full ${s.emAndamento ? 'bg-yellow-400' : 'bg-[#16a34a]'}`} aria-hidden="true" />
-                        {[s.salva && 'gravada', s.emAndamento && 'em andamento'].filter(Boolean).join(' · ')}
+                    {(concluida || s.emAndamento || s.salva) && (
+                      <span className={`flex items-center gap-1 text-[11px] font-medium ${claro}`}>
+                        {concluida ? <CircleCheck size={12} aria-hidden="true" /> : <i className={`h-1.5 w-1.5 rounded-full ${s.emAndamento ? 'bg-yellow-400' : 'bg-[#16a34a]'}`} aria-hidden="true" />}
+                        {concluida ? 'produção concluída' : [s.salva && 'gravada', s.emAndamento && 'em andamento'].filter(Boolean).join(' · ')}
                       </span>
                     )}
                   </span>
-                  <span className={`block text-xs ${i === semanaSel ? 'text-neutral-400' : 'text-[#66635d]'}`}>{s.nome.match(/\((.*)\)/)?.[1]} · {s.pedidos.length} ped · {num(s.ocupacao)}%</span>
+                  <span className={`block text-xs ${i === semanaSel ? (concluida ? 'text-white/80' : 'text-neutral-400') : 'text-[#66635d]'}`}>{s.nome.match(/\((.*)\)/)?.[1]} · {s.pedidos.length} ped · {num(s.ocupacao)}%</span>
                 </button>
-              ))}
+                );
+              })}
             </nav>
           )}
 
@@ -1098,7 +1102,9 @@ export const ProgramacaoProducao: React.FC = () => {
                   </span>
                 </div>
                 <div className="mt-3 flex gap-2 overflow-x-auto p-0.5">
-                  {semana.dias.map((d, i) => (
+                  {semana.dias.map((d, i) => {
+                    const concluido = producaoConcluida(d.pedidos, fabrica.pedidos);
+                    return (
                     <React.Fragment key={d.dia}>
                     {corteEmDiaSeparado(d) && (
                       <button
@@ -1116,9 +1122,10 @@ export const ProgramacaoProducao: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => { setDiaSel(i); setPeriodoEscolhido(null); setDestaque(null); }}
-                      className={`min-w-[170px] flex-1 rounded-xl border px-3 py-2 text-left text-sm ${i === diaSel ? 'border-yellow-400 bg-[#fffbea] ring-1 ring-yellow-400' : 'border-[#e6e5e1] bg-white hover:border-[#c9c7c0]'}`}
+                      className={`min-w-[170px] flex-1 rounded-xl border px-3 py-2 text-left text-sm ${concluido ? `border-[#15803d] bg-[#d5f0de] ${i === diaSel ? 'ring-2 ring-[#15803d]' : ''}` : i === diaSel ? 'border-yellow-400 bg-[#fffbea] ring-1 ring-yellow-400' : 'border-[#e6e5e1] bg-white hover:border-[#c9c7c0]'}`}
                     >
                       <b className="block">{nomeDoDia(d.dia)} {diaCurto(d.dia)}</b>
+                      {concluido && <span className="flex items-center gap-1 text-[11px] font-bold text-[#15803d]"><CircleCheck size={12} aria-hidden="true" /> produção concluída</span>}
                       <span className="block text-[11px] font-semibold text-[#8a5a00]">
                         {d.corteNesteDia === undefined ? `corte ${rotuloCurto(d.corte)}` : d.corteNesteDia ? d.corteNesteDia.linhas.corte.length ? `corta ${d.corteNesteDia.linhas.corte.length} ped · ${num(d.corteNesteDia.setores.corte.m2)} m` : 'sem telha para cortar' : 'sem corte neste dia'}
                       </span>
@@ -1128,7 +1135,8 @@ export const ProgramacaoProducao: React.FC = () => {
                       <span className="block truncate text-[11px] text-[#9a978f]">{d.regioes.join(', ')}</span>
                     </button>
                     </React.Fragment>
-                  ))}
+                    );
+                  })}
                 </div>
               </Cartao>
               {diaDoCorteSeparado && <div className="print:hidden"><CorteSeparado dia={diaDoCorteSeparado} /></div>}

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { AlertTriangle, Layers, ListChecks, Wallet, Weight } from 'lucide-react';
 import { dataBr, diaCurto, moeda, nomeDoDia, num, type ProgramacaoDoMes } from '../programacaoProducao';
-import type { AndamentoDoPedido } from '../utils/andamentoPedidos';
+import { producaoConcluida, type AndamentoDoPedido } from '../utils/andamentoPedidos';
 import { BOLINHAS, COLUNAS_DE_STATUS as COLUNAS, LegendaDasBolinhas, Ponto } from './StatusSetores';
 
 // Dashboard > Programação Status: a lista de cada dia com uma bolinha por setor, para ver onde cada pedido está.
@@ -40,20 +40,26 @@ export const ProgramacaoStatus: React.FC<Props> = ({ dados, semanaSel, diaSel, a
   return (
     <div className="space-y-3">
       <nav className="flex gap-1 overflow-x-auto rounded-xl bg-[#e9e8e4] p-1 print:hidden" aria-label="Semanas">
-        {dados.semanas.map((s, i) => (
-          <button key={s.nome} type="button" aria-pressed={i === semanaSel} onClick={() => aoEscolher(i, 0)} className={`min-w-[150px] flex-1 shrink-0 rounded-lg px-4 py-1.5 text-left text-sm transition-colors ${i === semanaSel ? 'bg-[#141414] text-white' : 'hover:bg-white/70'}`}>
+        {dados.semanas.map((s, i) => {
+          const concluida = producaoConcluida(s.dias.flatMap((d) => d.pedidos), fabrica.pedidos);
+          return (
+          <button key={s.nome} type="button" aria-pressed={i === semanaSel} onClick={() => aoEscolher(i, 0)} className={`min-w-[150px] flex-1 shrink-0 rounded-lg px-4 py-1.5 text-left text-sm transition-colors ${concluida ? (i === semanaSel ? 'bg-[#15803d] text-white' : 'bg-[#d5f0de] hover:bg-[#c5e9d1]') : i === semanaSel ? 'bg-[#141414] text-white' : 'hover:bg-white/70'}`}>
             <b className="block">{s.nome.split(' (')[0]}</b>
-            <span className={`block text-xs ${i === semanaSel ? 'text-neutral-400' : 'text-[#66635d]'}`}>{s.nome.match(/\((.*)\)/)?.[1]}</span>
+            <span className={`block text-xs ${i === semanaSel ? (concluida ? 'text-white/80' : 'text-neutral-400') : 'text-[#66635d]'}`}>{s.nome.match(/\((.*)\)/)?.[1]}{concluida && ' · concluída'}</span>
           </button>
-        ))}
+          );
+        })}
       </nav>
       <div className="flex gap-2 overflow-x-auto p-0.5 print:hidden" aria-label="Dias">
-        {semana.dias.map((d, i) => (
-          <button key={d.dia} type="button" aria-pressed={i === indice} onClick={() => aoEscolher(semanaSel, i)} className={`min-w-[130px] flex-1 rounded-xl border px-3 py-2 text-left text-sm ${i === indice ? 'border-yellow-400 bg-[#fffbea] ring-1 ring-yellow-400' : 'border-[#e6e5e1] bg-white hover:border-[#c9c7c0]'}`}>
+        {semana.dias.map((d, i) => {
+          const concluido = producaoConcluida(d.pedidos, fabrica.pedidos);
+          return (
+          <button key={d.dia} type="button" aria-pressed={i === indice} onClick={() => aoEscolher(semanaSel, i)} className={`min-w-[130px] flex-1 rounded-xl border px-3 py-2 text-left text-sm ${concluido ? `border-[#15803d] bg-[#d5f0de] ${i === indice ? 'ring-2 ring-[#15803d]' : ''}` : i === indice ? 'border-yellow-400 bg-[#fffbea] ring-1 ring-yellow-400' : 'border-[#e6e5e1] bg-white hover:border-[#c9c7c0]'}`}>
             <b className="block">{nomeDoDia(d.dia)} {diaCurto(d.dia)}</b>
-            <span className="block text-xs text-[#66635d]">{d.pedidos.length} pedidos</span>
+            <span className="block text-xs text-[#66635d]">{d.pedidos.length} pedidos{concluido && ' · concluído'}</span>
           </button>
-        ))}
+          );
+        })}
       </div>
 
       {fabrica.falhou && !fabrica.pedidos && (
