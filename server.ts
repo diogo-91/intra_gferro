@@ -8,6 +8,8 @@ import PDFDocument from 'pdfkit';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
+import { lerImpressas, marcarImpressa } from './ordensImpressas';
+import { ordensDoQuadro } from './src/utils/ordensImpressas';
 import { forcarAtualizacaoDoKanban, getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
 import { manterMensagemDeErro } from './erroVisivel';
@@ -1105,6 +1107,27 @@ Contexto da GFERRO:
       res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível gravar a programação.' });
     }
   };
+  // Programação PCP > Ordens impressas: as ordens do quadro do Apontamento e quem marcou cada uma como impressa.
+  app.get('/api/dashboard/programacao/ordens-impressas', async (_req, res) => {
+    try {
+      // Sem o registro das ordens criadas a lista ainda sai, só com menos detalhe nelas.
+      const [quadro, impressas, criadas] = await Promise.all([getKanbanProducao(true), lerImpressas(), listarRegistros().catch(() => [])]);
+      res.json({ ordens: ordensDoQuadro(quadro, impressas, criadas), atualizadoEm: quadro.atualizadoEm });
+    } catch (error: any) {
+      console.error('Erro ao ler as ordens impressas:', error?.message ?? error);
+      res.status(error.status || 502).json({ error: error.status ? error.message : 'Não foi possível ler as ordens no Apontamento.' });
+    }
+  });
+  app.put('/api/dashboard/programacao/ordens-impressas/:idOrdem', async (req, res) => {
+    try {
+      const sessao = await obterSessao(req);
+      if (!sessao) return res.status(401).json({ error: 'Não autenticado.' });
+      res.json({ impressa: await marcarImpressa(req.params.idOrdem, req.body?.impressa, sessao.nome || nomePorEmail(sessao.email)) });
+    } catch (error: any) {
+      console.error('Erro ao marcar ordem impressa:', error?.message ?? error);
+      res.status(error.status || 500).json({ error: error.status ? error.message : 'Não foi possível gravar.' });
+    }
+  });
   app.put('/api/dashboard/programacao/semana', editarProgramacao((req, quem) => gravarSemana(req.body?.inicio, req.body?.dias, quem)));
   app.delete('/api/dashboard/programacao/semana/:inicio', editarProgramacao((req) => descartarSemana(String(req.params.inicio))));
   app.post('/api/dashboard/programacao/transferir', editarProgramacao((req, quem) => transferirPedido(req.body?.numero, req.body?.de, req.body?.para, quem)));
