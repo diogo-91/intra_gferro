@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { lerImpressas, marcarImpressa } from './ordensImpressas';
-import { ordensDoQuadro, situacaoDaOrdem } from './src/utils/ordensImpressas';
+import { achouNaBusca, ordensDoQuadro, situacaoDaOrdem } from './src/utils/ordensImpressas';
 
 const card = (extra: Record<string, unknown> = {}) =>
   ({ idOrdem: 1, nomeOrdem: 'OS 00001 - 001', pedido: 'PD 00010', coluna: 'CORTE', status: 'AGUARDANDO', etapasConcluidas: 0, totalEtapas: 3, tempoGravadoMs: 0, statusOrdem: 'Confirmada', statusItemPedido: 2, ...extra }) as any;
@@ -52,3 +52,10 @@ test('marca, desmarca e não apaga nada quando o arquivo está estragado', async
     await rm(pasta, { recursive: true, force: true });
   }
 });
+
+test('busca por pedido, ordem de serviço ou cliente, com ou sem zeros à esquerda', () => {
+  const acha = (busca: string) => achouNaBusca(busca, 1995, ['OS 02251 - 001'], 'Maria Souza');
+  for (const busca of ['', '1995', 'PD 01995', 'pd1995', 'os 2251', '02251', 'maria']) assert.equal(acha(busca), true, busca);
+  for (const busca of ['2001', 'os 9999', 'joão']) assert.equal(acha(busca), false, busca);
+});
+

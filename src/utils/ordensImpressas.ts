@@ -34,6 +34,15 @@ export function situacaoDaOrdem(c: CardProducao & { statusItemPedido?: number | 
   return c.status !== 'AGUARDANDO' || c.etapasConcluidas > 0 ? 'processo' : 'aguardando';
 }
 
+// "PD 01995", "pd1995" e "1995" valem a mesma busca, assim como "OS 02251" e "os 2251".
+const paraBusca = (texto: string) => texto.toLowerCase().replace(/\b(pd|os)\s*(?=\d)/g, '$1 ').replace(/\b0+(?=\d)/g, '');
+
+/** Busca da lista de produção: pelo número do pedido, pela ordem de serviço ou pelo cliente. */
+export function achouNaBusca(busca: string, numero: number, ordensDoPedido: string[], cliente = ''): boolean {
+  const termo = paraBusca(busca.trim());
+  return !termo || [`PD ${numero}`, cliente, ...ordensDoPedido].some((campo) => paraBusca(campo).includes(termo));
+}
+
 /** O que a intranet guardou de cada ordem que criou (Ordem de Serviço). */
 export interface OrdemCriada { nomeOrdem: string; pedido: string; cliente: string; produto: string; quantidade: string; unidade: string }
 

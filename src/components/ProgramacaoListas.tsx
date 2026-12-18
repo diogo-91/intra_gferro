@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Search } from 'lucide-react';
 import type { ProgramacaoDoMes } from '../programacaoProducao';
 import { situacaoNaLista, type AndamentoDoPedido, type SituacaoNaLista } from '../utils/andamentoPedidos';
-import type { OrdemDeServico } from '../utils/ordensImpressas';
+import { achouNaBusca, type OrdemDeServico } from '../utils/ordensImpressas';
 import { BOLINHAS, COLUNAS_DE_STATUS, LegendaDasBolinhas, Ponto } from './StatusSetores';
 
 /** O semáforo de cada pedido, nas mesmas cores das linhas da Programação. */
@@ -29,6 +29,7 @@ export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica, orde
   const [cancelados, setCancelados] = useState<Set<number> | null>(null);
   const [falhouCancelados, setFalhouCancelados] = useState(false);
   const [filtro, setFiltro] = useState<SituacaoNaLista | null>(null);
+  const [busca, setBusca] = useState('');
 
   useEffect(() => {
     let parou = false;
@@ -41,7 +42,14 @@ export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica, orde
     return () => { parou = true; clearInterval(repete); };
   }, []);
 
-  useEffect(() => { setFiltro(null); }, [lista.nome]);
+  useEffect(() => { setFiltro(null); setBusca(''); }, [lista.nome]);
+
+  /** As ordens de serviço de cada pedido (as canceladas também, para a busca achar). */
+  const ordensPorPedido = useMemo(() => {
+    const mapa = new Map<number, OrdemDeServico[]>();
+    for (const o of ordens) if (o.numero) mapa.set(o.numero, [...(mapa.get(o.numero) ?? []), o]);
+    return mapa;
+  }, [ordens]);
 
   /** Cliente, produto e dia programado de cada pedido, e quem já saiu da carteira. */
   const { pedidos, foraDaCarteira, cancelados: canceladosDaProgramacao } = useMemo(() => {
@@ -67,6 +75,9 @@ export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica, orde
     return lista.numeros.map((numero) => ({ numero, situacao: situacaoNaLista(numero, fabrica.pedidos!, todosCancelados, foraDaCarteira) }));
   }, [lista, fabrica.pedidos, cancelados, canceladosDaProgramacao, foraDaCarteira]);
 
+  const visiveis = (linhas ?? []).filter((l) => (!filtro || l.situacao === filtro)
+    && achouNaBusca(busca, l.numero, (ordensPorPedido.get(l.numero) ?? []).map((o) => o.nomeOrdem), pedidos.get(l.numero)?.cliente));
+
   return (
     <div className="rounded-xl bg-white p-5 ring-1 ring-black/[0.07] shadow-[0_1px_2px_rgba(20,20,20,0.05)]">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -84,7 +95,11 @@ export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica, orde
         !fabrica.falhou && <p className="mt-4 text-sm text-[#66635d]">Lendo o status no Apontamento...</p>
       ) : (
         <>
-          <div className="mt-4 flex flex-wrap gap-2">
+          <label className="mt-4 flex items-center gap-2 rounded-lg border border-[#e6e5e1] px-3 py-2">
+            <Search className="h-4 w-4 text-[#66635d]" aria-hidden="true" />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar pedido, O.S. ou cliente" aria-label="Buscar pedido, O.S. ou cliente" className="w-full bg-transparent text-sm outline-none" />
+          </label>
+          <div className="mt-3 flex flex-wrap gap-2">
             {SITUACOES.map((s) => (
               <button key={s} type="button" aria-pressed={filtro === s} onClick={() => setFiltro(filtro === s ? null : s)} className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold ${SEMAFORO[s].fundo} ${filtro === s ? 'ring-2 ring-[#141414]' : ''}`}>
                 <i className={`h-2 w-2 rounded-full ${SEMAFORO[s].ponto}`} aria-hidden="true" /> {SEMAFORO[s].nome} ({linhas.filter((l) => l.situacao === s).length})
@@ -95,14 +110,15 @@ export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica, orde
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="text-[11px] uppercase text-[#66635d]">
                 <tr>
-                  {['Situação', 'Pedido', 'Cliente', 'Produto', 'Programado'].map((t) => <th key={t} className="px-2 py-2 font-bold">{t}</th>)}
+                  {['Situação', 'Pedido / O.S.', 'Cliente', 'Produto', 'Programado'].map((t) => <th key={t} className="px-2 py-2 font-bold">{t}</th>)}
                   {COLUNAS_DE_STATUS.map((c) => <th key={c.id} className="w-[56px] px-1 py-2 text-center font-bold">{c.nome}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#efeeeb]">
-                {linhas.filter((l) => !filtro || l.situacao === filtro).map(({ numero, situacao }) => {
+                {visiveis.map(({ numero, situacao }) => {
                   const p = pedidos.get(numero);
                   const porSetor = situacao === 'cancelado' ? undefined : fabrica.pedidos?.[numero]?.porSetor;
+                  const os = (ordensPorPedido.get(numero) ?? []).filter((o) => o.situacao !== 'cancelada').map((o) => o.nomeOrdem.replace(/\s*-\s*\d+$/, '').replace(/^OS PD \d+ /i, 'OS ')).join(', ');
                   return (
                     <tr key={numero}>
                       <td className="whitespace-nowrap px-2 py-1.5">
@@ -110,9 +126,12 @@ export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica, orde
                           <i className={`h-2.5 w-2.5 rounded-full ${SEMAFORO[situacao].ponto}`} aria-hidden="true" /> {SEMAFORO[situacao].nome}
                         </span>
                       </td>
-                      <td className={`whitespace-nowrap px-2 py-1.5 font-bold ${situacao === 'cancelado' ? 'line-through' : ''}`}>PD {String(numero).padStart(5, '0')}</td>
-                      <td className="max-w-[220px] truncate px-2 py-1.5" title={p?.cliente}>{p?.cliente || '—'}</td>
-                      <td className="max-w-[200px] truncate px-2 py-1.5" title={p?.produto}>{p?.produto || '—'}</td>
+                      <td className="px-2 py-1.5">
+                        <span className={`whitespace-nowrap font-bold ${situacao === 'cancelado' ? 'line-through' : ''}`}>PD {String(numero).padStart(5, '0')}</span>
+                        {os && <span className="block max-w-[120px] truncate text-[11px] text-[#66635d]" title={os}>{os}</span>}
+                      </td>
+                      <td className="max-w-[170px] truncate px-2 py-1.5" title={p?.cliente}>{p?.cliente || '—'}</td>
+                      <td className="max-w-[140px] truncate px-2 py-1.5" title={p?.produto}>{p?.produto || '—'}</td>
                       <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{p?.dia ? diaMes(p.dia) : '—'}</td>
                       {COLUNAS_DE_STATUS.map((c) => {
                         const bolinha = porSetor?.[c.id];
@@ -125,6 +144,7 @@ export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica, orde
                     </tr>
                   );
                 })}
+                {visiveis.length === 0 && <tr><td colSpan={5 + COLUNAS_DE_STATUS.length} className="px-2 py-4 text-[#66635d]">Nenhum pedido encontrado.</td></tr>}
               </tbody>
             </table>
           </div>
