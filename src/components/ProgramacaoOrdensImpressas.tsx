@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, Eye, Loader2, Printer, Search, Undo2 } from 'lucide-react';
+import { LISTAS_DE_PRODUCAO } from '../listasDeProducao';
 import type { ProgramacaoDoMes } from '../programacaoProducao';
+import type { AndamentoDoPedido } from '../utils/andamentoPedidos';
+import { ProgramacaoListas } from './ProgramacaoListas';
 import type { OrdemDeServico, SituacaoDaOrdem } from '../utils/ordensImpressas';
 
 const URL_ORDENS = '/api/dashboard/programacao/ordens-impressas';
@@ -18,7 +21,9 @@ const diaMes = (data: string) => `${data.slice(8, 10)}/${data.slice(5, 7)}`;
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 /** As ordens de serviço: a lista para imprimir (marcando o que já saiu) e, num botão, as que já andaram. */
-export const ProgramacaoOrdensImpressas: React.FC<{ dados: ProgramacaoDoMes | null }> = ({ dados }) => {
+export const ProgramacaoOrdensImpressas: React.FC<{ dados: ProgramacaoDoMes | null; fabrica: { pedidos: Record<number, AndamentoDoPedido> | null; falhou: boolean } }> = ({ dados, fabrica }) => {
+  /** Lista de produção aberta; null = as ordens de serviço. */
+  const [lista, setLista] = useState<string | null>(null);
   const [ordens, setOrdens] = useState<OrdemDeServico[] | null>(null);
   const [erro, setErro] = useState('');
   const [andadas, setAndadas] = useState(false);
@@ -86,7 +91,28 @@ export const ProgramacaoOrdensImpressas: React.FC<{ dados: ProgramacaoDoMes | nu
 
   useEffect(() => { setLimite(POR_VEZ); }, [andadas, escolhida, busca, soFaltam]);
 
+  const listas = (
+    <nav className="flex flex-wrap items-center gap-2" aria-label="Listas de produção">
+      {[{ id: null, nome: 'Ordens de serviço' }, ...LISTAS_DE_PRODUCAO].map((l) => (
+        <button key={l.nome} type="button" aria-pressed={lista === l.id} onClick={() => setLista(l.id)} className={`rounded-full px-4 py-1.5 text-xs font-bold transition active:scale-[0.97] ${lista === l.id ? 'bg-yellow-400 text-[#141414]' : 'bg-white ring-1 ring-black/15 hover:bg-[#f9f9f8]'}`}>
+          {l.nome}
+        </button>
+      ))}
+    </nav>
+  );
+  const escolhidaNaLista = LISTAS_DE_PRODUCAO.find((l) => l.id === lista);
+  if (escolhidaNaLista) {
+    return (
+      <div className="space-y-3">
+        {listas}
+        <ProgramacaoListas lista={escolhidaNaLista} dados={dados} fabrica={fabrica} ordens={ordens ?? []} />
+      </div>
+    );
+  }
+
   return (
+    <div className="space-y-3">
+    {listas}
     <div className="rounded-xl bg-white p-5 ring-1 ring-black/[0.07] shadow-[0_1px_2px_rgba(20,20,20,0.05)]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -175,6 +201,7 @@ export const ProgramacaoOrdensImpressas: React.FC<{ dados: ProgramacaoDoMes | nu
           Mostrar mais ({linhas.length - limite} restantes)
         </button>
       )}
+    </div>
     </div>
   );
 };

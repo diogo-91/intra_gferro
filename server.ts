@@ -9,6 +9,7 @@ import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 import { aquecerRelacaoDePedidos, atualizarDadosVendas, atualizarRankingVendas, atualizarResumosVendas, getRankingVendedores, getPedidosDoVendedor, getResumoVendas, getResumoVendasPorLoja, getPedidosBrutosDaLoja, getComparativoMensalVendas, getGestaoMetasMensais, getResumoFinanceiro, getDreFinanceira, Periodo, IntervaloVendas } from './nomus';
 import { lerImpressas, marcarImpressa } from './ordensImpressas';
+import { LISTAS_DE_PRODUCAO } from './src/listasDeProducao';
 import { ordensDoQuadro } from './src/utils/ordensImpressas';
 import { forcarAtualizacaoDoKanban, getKanbanProducao, getRelatorioProducao, getPdfRelatorioProducaoUrl, getPlanejamentoProducao } from './producao';
 import { lerPainelEstoque } from './estoque';
@@ -1126,6 +1127,15 @@ Contexto da GFERRO:
     } catch (error: any) {
       console.error('Erro ao marcar ordem impressa:', error?.message ?? error);
       res.status(error.status || 500).json({ error: error.status ? error.message : 'Não foi possível gravar.' });
+    }
+  });
+  // Os cancelados (Nomus e PCP) entre os pedidos das listas de produção.
+  app.get('/api/dashboard/programacao/listas/cancelados', async (_req, res) => {
+    try {
+      res.json({ cancelados: await pedidosCancelados(LISTAS_DE_PRODUCAO.flatMap((l) => l.numeros)) });
+    } catch (error: any) {
+      console.error('Erro ao conferir os cancelados das listas:', error?.message ?? error);
+      res.status(502).json({ error: 'Não foi possível conferir os cancelados no Nomus.' });
     }
   });
   app.put('/api/dashboard/programacao/semana', editarProgramacao((req, quem) => gravarSemana(req.body?.inicio, req.body?.dias, quem)));

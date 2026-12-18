@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { CardProducao, KanbanProducao } from '../types';
-import { andamentoPorPedido, comStatusDaFabrica, producaoConcluida } from './andamentoPedidos';
+import { andamentoPorPedido, comStatusDaFabrica, producaoConcluida, situacaoNaLista } from './andamentoPedidos';
 
 const ordem = (pedido: string, coluna: string, status: CardProducao['status'] = 'AGUARDANDO', etapasConcluidas = 0): CardProducao =>
   ({ idOrdem: 1, nomeOrdem: 'OS', pedido, coluna, status, etapasConcluidas, totalEtapas: 4, tempoGravadoMs: 0 });
@@ -77,4 +77,19 @@ test('semana ou dia concluído: todos na expedição ou fora da carteira', () =>
   assert.equal(producaoConcluida([p(1), p(3)], andamento), false, 'sem ordem no Apontamento não está pronto');
   assert.equal(producaoConcluida([], andamento), false);
   assert.equal(producaoConcluida([p(1)], null), false, 'sem resposta do Apontamento não pinta');
+});
+
+test('ordem criada pela intranet conta pelo número no nome; ordem cancelada não conta', () => {
+  const intranet = { ...ordem('', 'COLAGEM', 'AGUARDANDO', 2), nomeOrdem: 'OS PD 02727 ITEM 10 - 001' };
+  const cancelada = { ...ordem('PD 02727', 'CORTE'), statusOrdem: 'Cancelada' };
+  const r = andamentoPorPedido(quadro([intranet, cancelada, { ...ordem('PD 00050', 'CORTE'), statusOrdem: 'Cancelada' }]));
+  assert.equal(r[2727].situacao, 'produzindo');
+  assert.deepEqual(r[2727].setores, ['COLAGEM']);
+  assert.equal(r[50], undefined);
+});
+
+test('situação do pedido na lista', () => {
+  const andamento = { 1: { situacao: 'produzindo' as const, setores: ['CORTE'] } };
+  const de = (n: number) => situacaoNaLista(n, andamento, new Set([2]), new Set([3]));
+  assert.deepEqual([de(1), de(2), de(3), de(4)], ['produzindo', 'cancelado', 'pronto', 'semOrdem']);
 });

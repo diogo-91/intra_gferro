@@ -595,7 +595,7 @@ export const ProgramacaoProducao: React.FC = () => {
   /** Sobe a cada clique em "Atualizar" para reler também o andamento da fábrica na hora. */
   const [rodada, setRodada] = useState(0);
   useEffect(() => {
-    if (aba !== 'programacao' && aba !== 'status' && aba !== 'resumo') return;
+    if (aba !== 'programacao' && aba !== 'status' && aba !== 'resumo' && aba !== 'impressas') return;
     let cancelado = false;
     const buscar = () => fetch('/api/producao/andamento-pedidos', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
@@ -881,7 +881,7 @@ export const ProgramacaoProducao: React.FC = () => {
 
       {aba === 'agente' && <ProgramacaoAgente aoMudar={() => void carregar(mes, true)} />}
 
-      {aba === 'impressas' && <ProgramacaoOrdensImpressas dados={dados} />}
+      {aba === 'impressas' && <ProgramacaoOrdensImpressas dados={dados} fabrica={fabrica} />}
 
       {p && aba === 'programacao' && (
         <p className="text-[11px] leading-relaxed text-[#66635d]">

@@ -42,11 +42,26 @@ function bolinhasPorSetor(cards: CardProducao[]): Partial<Record<SetorId, Bolinh
   return Object.fromEntries([...setores].map(([setor, lista]) => [setor, lista.every((b) => b === lista[0]) ? lista[0] : 'andamento']));
 }
 
+/** Cancelada no Nomus (a ordem, ou o item do pedido: 6 = cancelado, 8 = devolvido). */
+export const ordemCancelada = (c: CardProducao & { statusItemPedido?: number | null }) =>
+  /cancel/i.test(c.statusOrdem ?? '') || [6, 8].includes(Number(c.statusItemPedido));
+
+/** Situação de um pedido de lista. semOrdem = nenhuma ordem de produção no Apontamento. */
+export type SituacaoNaLista = SituacaoNaFabrica | 'semOrdem' | 'cancelado';
+
+export function situacaoNaLista(numero: number, andamento: Record<number, AndamentoDoPedido>, cancelados: Set<number>, foraDaCarteira: Set<number>): SituacaoNaLista {
+  if (cancelados.has(numero)) return 'cancelado';
+  if (foraDaCarteira.has(numero)) return 'pronto';
+  return andamento[numero]?.situacao ?? 'semOrdem';
+}
+
 /** Um pedido pode ter várias ordens: só fica pronto quando todas chegam na expedição. */
 export function andamentoPorPedido(quadro: KanbanProducao): Record<number, AndamentoDoPedido> {
   const ordens = new Map<number, CardProducao[]>();
   for (const card of [...quadro.colunas.flatMap((c) => c.cards), ...quadro.filaAguardando, ...quadro.concluidos]) {
-    const numero = Number(/\d+/.exec(card.pedido ?? '')?.[0]);
+    if (ordemCancelada(card)) continue;
+    // A ordem criada pela intranet chega sem pedido: o número está no nome ("OS PD 02727 ITEM 10").
+    const numero = Number(/\d+/.exec(card.pedido || /^OS (PD \d+) ITEM/i.exec(card.nomeOrdem ?? '')?.[1] || '')?.[0]);
     if (!numero) continue;
     ordens.set(numero, [...(ordens.get(numero) ?? []), card]);
   }
