@@ -1,5 +1,5 @@
 // Listas de produção enviadas pelo PCP, só com o número do pedido e na sequência enviada. Lista nova: acrescentar aqui
-// (ela ganha sozinha o botão na tela Ordens impressas).
+// (ela ganha sozinha a aba no menu da Programação PCP).
 
 const LISTAS: Record<string, number[]> = {
   '01': [

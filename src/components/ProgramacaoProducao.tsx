@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, Ban, Bot, Box, CalendarDays, ChartNoAxesCombined, ChevronDown, CircleCheck, Factory, FileDown, Gauge, ListChecks, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Ban, Bot, Box, CalendarDays, ChartNoAxesCombined, ChevronDown, CircleCheck, Factory, FileDown, Gauge, ListChecks, ListOrdered, Loader2, Package, Plus, Printer, RefreshCw, Save, Search, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
 import {
   ETAPAS_ADIANTADAS,
   SETORES,
@@ -27,8 +27,9 @@ import {
 } from '../programacaoProducao';
 import { ProgramacaoCalendario, type PosicaoCalendario } from './ProgramacaoCalendario';
 import { ProgramacaoBusca, type AlvoDaBusca } from './ProgramacaoBusca';
-import { listasDoPedido } from '../listasDeProducao';
+import { LISTAS_DE_PRODUCAO, listasDoPedido } from '../listasDeProducao';
 import { ProgramacaoOrdensImpressas } from './ProgramacaoOrdensImpressas';
+import { ProgramacaoListas } from './ProgramacaoListas';
 import { producaoConcluida, type AndamentoDoPedido, type SituacaoNaFabrica } from '../utils/andamentoPedidos';
 import { ProgramacaoCargas, type VisaoDaCarteira } from './ProgramacaoCargas';
 import { ProgramacaoStatus } from './ProgramacaoStatus';
@@ -550,7 +551,9 @@ export const ProgramacaoProducao: React.FC = () => {
   const [recado, setRecado] = useState<{ erro: boolean; texto: string } | null>(null);
   const [verRegras, setVerRegras] = useState(false);
   /** A tela abre na visão geral do material; a programação (semanas e dias) fica na outra aba. */
-  const [aba, setAba] = useState<'material' | 'programacao' | 'status' | 'resumo' | 'calendario' | 'cancelados' | 'agente' | 'impressas'>('material');
+  const [aba, setAba] = useState<'material' | 'programacao' | 'status' | 'resumo' | 'calendario' | 'cancelados' | 'agente' | 'impressas' | `lista-${string}`>('material');
+  /** Lista de produção da aba aberta, se for uma delas. */
+  const listaAberta = LISTAS_DE_PRODUCAO.find((l) => aba === `lista-${l.id}`);
   /** O que está aberto no calendário (semana, quinzena ou mês); continua igual ao trocar de aba ou de mês. */
   const [calendario, setCalendario] = useState<PosicaoCalendario>({ visao: 'semana', foco: '' });
   /** Escolha da busca esperando o mês dela carregar, e o pedido que fica marcado no dia. */
@@ -595,7 +598,7 @@ export const ProgramacaoProducao: React.FC = () => {
   /** Sobe a cada clique em "Atualizar" para reler também o andamento da fábrica na hora. */
   const [rodada, setRodada] = useState(0);
   useEffect(() => {
-    if (aba !== 'programacao' && aba !== 'status' && aba !== 'resumo' && aba !== 'impressas') return;
+    if (aba !== 'programacao' && aba !== 'status' && aba !== 'resumo' && !aba.startsWith('lista-')) return;
     let cancelado = false;
     const buscar = () => fetch('/api/producao/andamento-pedidos', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
@@ -870,7 +873,8 @@ export const ProgramacaoProducao: React.FC = () => {
       </header>
 
       <div className="flex flex-wrap gap-2 print:hidden" role="tablist">
-        {([['material', 'Material', Box], ['programacao', 'Programação', ListChecks], ['status', 'Programação Status', CircleCheck], ['resumo', 'Resumo', Gauge], ['calendario', 'Calendário', CalendarDays], ['cancelados', 'Cancelados', Ban], ['agente', 'Agente IA', Bot], ['impressas', 'Ordens impressas', Printer]] as const).map(([id, nome, Icone]) => (
+        {([['material', 'Material', Box], ['programacao', 'Programação', ListChecks], ['status', 'Programação Status', CircleCheck], ['resumo', 'Resumo', Gauge], ['calendario', 'Calendário', CalendarDays], ['cancelados', 'Cancelados', Ban], ['agente', 'Agente IA', Bot], ['impressas', 'Ordens impressas', Printer],
+          ...LISTAS_DE_PRODUCAO.map((l) => [`lista-${l.id}`, l.nome, ListOrdered] as const)] as const).map(([id, nome, Icone]) => (
           <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={`inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-bold transition active:scale-[0.97] ${aba === id ? 'bg-[#141414] text-white shadow-lg' : 'bg-white text-[#33322f] ring-1 ring-black/[0.06] hover:bg-[#f9f9f8]'}`}>
             <Icone className={`h-4 w-4 ${aba === id ? 'text-yellow-400' : ''}`} aria-hidden="true" /> {nome}
           </button>
@@ -881,7 +885,9 @@ export const ProgramacaoProducao: React.FC = () => {
 
       {aba === 'agente' && <ProgramacaoAgente aoMudar={() => void carregar(mes, true)} />}
 
-      {aba === 'impressas' && <ProgramacaoOrdensImpressas dados={dados} fabrica={fabrica} />}
+      {aba === 'impressas' && <ProgramacaoOrdensImpressas dados={dados} />}
+
+      {listaAberta && <ProgramacaoListas lista={listaAberta} dados={dados} fabrica={fabrica} />}
 
       {p && aba === 'programacao' && (
         <p className="text-[11px] leading-relaxed text-[#66635d]">

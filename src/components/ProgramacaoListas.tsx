@@ -21,11 +21,11 @@ interface Props {
   lista: { nome: string; numeros: number[] };
   dados: ProgramacaoDoMes | null;
   fabrica: { pedidos: Record<number, AndamentoDoPedido> | null; falhou: boolean };
-  ordens: OrdemDeServico[];
 }
 
 /** Os pedidos de uma lista de produção, na sequência enviada, com o status de cada um. */
-export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica, ordens }) => {
+export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica }) => {
+  const [ordens, setOrdens] = useState<OrdemDeServico[]>([]);
   const [cancelados, setCancelados] = useState<Set<number> | null>(null);
   const [falhouCancelados, setFalhouCancelados] = useState(false);
   const [filtro, setFiltro] = useState<SituacaoNaLista | null>(null);
@@ -43,6 +43,18 @@ export const ProgramacaoListas: React.FC<Props> = ({ lista, dados, fabrica, orde
   }, []);
 
   useEffect(() => { setFiltro(null); setBusca(''); }, [lista.nome]);
+
+  // As ordens de serviço, para mostrar e buscar a O.S. de cada pedido. Sem elas a lista continua valendo.
+  useEffect(() => {
+    let parou = false;
+    const ler = () => fetch('/api/dashboard/programacao/ordens-impressas', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
+      .then((corpo) => { if (!parou) setOrdens(corpo.ordens); })
+      .catch(() => {});
+    void ler();
+    const repete = setInterval(ler, 60_000);
+    return () => { parou = true; clearInterval(repete); };
+  }, []);
 
   /** As ordens de serviço de cada pedido (as canceladas também, para a busca achar). */
   const ordensPorPedido = useMemo(() => {
