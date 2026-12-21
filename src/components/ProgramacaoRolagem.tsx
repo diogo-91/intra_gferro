@@ -125,9 +125,9 @@ export const ProgramacaoRolagem: React.FC<{ aoMudar: () => void }> = ({ aoMudar 
         </div>
       )}
       <p className="mt-3 border-t border-black/[0.06] pt-3 text-xs text-[#66635d]">
-        O pedido de um dia que passou sem entrar em produção (o Apontamento não mostra nenhuma ordem dele começada) vai para o primeiro dia que ainda não foi para o corte,
-        na frente do dia, e o que já estava lá desce para o seguinte, e assim por diante. A ordem dos pedidos não muda, só as datas, e nenhum dia passa da capacidade.
-        Pedido dividido em dias não é mexido. Se o Apontamento não responde, nada é movido.
+        O pedido de um dia que passou sem entrar em produção (o Apontamento não mostra nenhuma ordem dele começada) vai para o próximo dia útil, na frente do dia, e o que já estava lá desce
+        para o dia útil seguinte, e assim por diante. A ordem dos pedidos não muda, só as datas, e nenhum dia passa da capacidade.
+        Quem já entrou em produção e o pedido dividido em dias não são mexidos. Se o Apontamento não responde, nada é movido.
       </p>
       {erro && (
         <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
