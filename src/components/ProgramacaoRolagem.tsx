@@ -38,7 +38,7 @@ const Movimentos: React.FC<{ movimentos: Movimento[] }> = ({ movimentos }) => {
   const empurrados = movimentos.filter((m) => m.motivo === 'empurrado');
   return (
     <div className="mt-3 space-y-2">
-      {atrasados.length > 0 && (<><p className="text-[11px] font-bold">Não entraram em produção ({atrasados.length})</p><Tabela movimentos={atrasados} /></>)}
+      {atrasados.length > 0 && (<><p className="text-[11px] font-bold">Não ficaram prontos ({atrasados.length})</p><Tabela movimentos={atrasados} /></>)}
       {empurrados.length > 0 && (
         <details className="rounded-lg bg-[#f3f2ef] px-3 py-2">
           <summary className="cursor-pointer text-[11px] font-bold">Desceram para abrir espaço ({empurrados.length})</summary>
@@ -125,9 +125,9 @@ export const ProgramacaoRolagem: React.FC<{ aoMudar: () => void }> = ({ aoMudar 
         </div>
       )}
       <p className="mt-3 border-t border-black/[0.06] pt-3 text-xs text-[#66635d]">
-        O pedido de um dia que passou sem entrar em produção (o Apontamento não mostra nenhuma ordem dele começada) vai para o próximo dia útil, na frente do dia, e o que já estava lá desce
+        O pedido de um dia que passou sem ficar pronto (o Apontamento não mostra todas as ordens dele na expedição) vai para o próximo dia útil, na frente do dia, e o que já estava lá desce
         para o dia útil seguinte, e assim por diante. A ordem dos pedidos não muda, só as datas, e nenhum dia passa da capacidade.
-        Quem já entrou em produção e o pedido dividido em dias não são mexidos. Se o Apontamento não responde, nada é movido.
+        Quem já está pronto não é mexido, e o pedido dividido em dias fica para o PCP transferir à mão. Se o Apontamento não responde, nada é movido.
       </p>
       {erro && (
         <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
