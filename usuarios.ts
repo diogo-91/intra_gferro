@@ -2,7 +2,8 @@ import { mkdir, readFile, writeFile } from 'fs/promises';
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'crypto';
 import { promisify } from 'util';
 import path from 'path';
-import { ModuloId, SubmoduloId, moduloValido, submoduloValido } from './src/modulos';
+import { MODULOS, ModuloId, SubmoduloId, moduloValido, submoduloValido } from './src/modulos';
+import { comVisoesLegadas } from './src/visoesPcp';
 
 const scrypt = promisify(scryptCallback);
 const ARQUIVO = path.join(process.cwd(), 'data', 'usuarios.json');
@@ -24,7 +25,8 @@ async function carregar(): Promise<UsuarioArmazenado[]> {
   if (cache) return cache;
   try {
     const dados = JSON.parse(await readFile(ARQUIVO, 'utf-8'));
-    cache = Array.isArray(dados) ? dados : [];
+    // Em memória: quem tinha a Programação PCP inteira segue vendo tudo, e o arquivo só muda quando o administrador salvar.
+    cache = Array.isArray(dados) ? dados.map(comVisoesLegadas) : [];
   } catch {
     cache = [];
   }
@@ -69,11 +71,16 @@ function normalizarPermissoes(modulosInformados: unknown[], submodulosInformados
   if (modulos.length !== modulosInformados.length) throw Object.assign(new Error('Há um módulo inválido na seleção.'), { status: 400 });
   const submodulos = [...new Set(submodulosInformados.filter(submoduloValido))];
   if (submodulos.length !== submodulosInformados.length) throw Object.assign(new Error('Há um submódulo inválido na seleção.'), { status: 400 });
-  if (!modulos.includes('vendas') && submodulos.some((item) => item.startsWith('vendas:'))) {
-    throw Object.assign(new Error('Selecione o Dashboard de Vendas para liberar suas lojas.'), { status: 400 });
-  }
-  if (modulos.includes('vendas') && submodulos.length === 0) {
-    throw Object.assign(new Error('Selecione ao menos um submódulo do Dashboard de Vendas.'), { status: 400 });
+  for (const modulo of MODULOS) {
+    if (!('submodulos' in modulo)) continue;
+    const filhos = modulo.submodulos.map((item) => item.id);
+    const escolhidos = submodulos.filter((item) => filhos.includes(item));
+    if (!modulos.includes(modulo.id) && escolhidos.length > 0) {
+      throw Object.assign(new Error(`Selecione ${modulo.nome} para liberar as opções dele.`), { status: 400 });
+    }
+    if (modulos.includes(modulo.id) && escolhidos.length === 0) {
+      throw Object.assign(new Error(`Selecione ao menos um submódulo de ${modulo.nome}.`), { status: 400 });
+    }
   }
   return { modulos, submodulos };
 }

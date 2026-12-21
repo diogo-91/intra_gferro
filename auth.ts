@@ -6,6 +6,7 @@ import { Request, Response, NextFunction } from 'express';
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { ModuloId, SubmoduloId } from './src/modulos';
 import { TODOS_MODULOS, TODOS_SUBMODULOS } from './src/modulos';
+import { visoesDaRota } from './src/visoesPcp';
 import { buscarUsuarioPorEmail, verificarSenha } from './usuarios';
 
 const COOKIE_NAME = 'intranet_auth';
@@ -216,6 +217,14 @@ const MODULO_POR_ROTA: Array<[string, ModuloId]> = [
   ['/api/enquetes', 'informativos'],
   ['/api/qualidade', 'qualidade'],
 ];
+
+/** Programação PCP por visão: cada rota pede a visão (aba) a que pertence; o administrador tem todas. */
+export function exigirVisaoDaProgramacao(req: Request, res: Response, next: NextFunction) {
+  const exigidas = visoesDaRota(req.method, req.originalUrl);
+  obterSessao(req)
+    .then((sessao) => (sessao?.administrador || exigidas.some((visao) => sessao?.submodulos.includes(visao))) ? next() : res.status(403).json({ error: 'Você não tem acesso a esta visão da Programação PCP.' }))
+    .catch(next);
+}
 
 export function exigirPermissaoDeModulo(req: Request, res: Response, next: NextFunction) {
   const modulo = MODULO_POR_ROTA.find(([prefixo]) => req.originalUrl.startsWith(prefixo))?.[1];

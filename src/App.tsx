@@ -323,7 +323,7 @@ export default function App() {
 
           {activeTab === 'producao' && <Producao />}
           {activeTab === 'dashboard-estoque' && <EstoqueDashboard />}
-          {activeTab === 'dashboard-programacao' && <ProgramacaoProducao />}
+          {activeTab === 'dashboard-programacao' && <ProgramacaoProducao submodulos={sessao?.submodulos ?? []} />}
           {activeTab === 'dashboard-ordem-servico' && <OrdemServico />}
           {(activeTab === 'dashboard-credix' || activeTab.startsWith('credix-')) && <CredixApp aba={activeTab} irPara={setActiveTab} />}
           {activeTab === 'dashboard-organograma' && <OrganogramaFabrica />}

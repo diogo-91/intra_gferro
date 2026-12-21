@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Building2, Check, KeyRound, Loader2, Pencil, ShieldCheck, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { MODULOS, ModuloId, SubmoduloId, TODOS_SUBMODULOS } from '../modulos';
+import { VISOES_PCP } from '../visoesPcp';
 
 interface Usuario { id: string; nome: string; email: string; modulos: ModuloId[]; submodulos: SubmoduloId[]; criadoEm: string }
 
@@ -37,6 +38,9 @@ export const GestaoUsuarios: React.FC = () => {
         const filhos = new Set(modulo.submodulos.map((item) => item.id));
         setSubmodulos((atuais) => atuais.filter((item) => !filhos.has(item)));
       }
+    } else if (id === 'dashboard-programacao') {
+      // As visões da Programação PCP já vêm todas marcadas: o administrador desmarca o que não quer liberar.
+      setSubmodulos((atuais) => [...new Set([...atuais, ...VISOES_PCP])]);
     }
   };
 

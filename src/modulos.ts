@@ -1,7 +1,9 @@
 import type { TabType } from './types';
 import { LOJAS, type LojaId } from './data/vendedorLoja';
 
-export type SubmoduloId = 'vendas:geral' | 'vendas:gestao' | 'vendas:pedidos' | 'vendas:ranking' | `vendas:loja:${LojaId}`;
+export type VisaoPcp = 'material' | 'programacao' | 'status' | 'resumo' | 'calendario' | 'cancelados' | 'agente' | 'impressas' | 'listas';
+
+export type SubmoduloId = 'vendas:geral' | 'vendas:gestao' | 'vendas:pedidos' | 'vendas:ranking' | `vendas:loja:${LojaId}` | `pcp:${VisaoPcp}`;
 
 export interface Submodulo {
   id: SubmoduloId;
@@ -14,6 +16,19 @@ export const SUBMODULOS_VENDAS: readonly Submodulo[] = [
   { id: 'vendas:pedidos', nome: 'Todos os pedidos' },
   { id: 'vendas:ranking', nome: 'Ranking de Vendedores' },
   ...LOJAS.map((loja) => ({ id: `vendas:loja:${loja.id}` as SubmoduloId, nome: loja.nome })),
+];
+
+/** As visões da Programação PCP: uma por aba da tela. */
+export const SUBMODULOS_PCP: readonly Submodulo[] = [
+  { id: 'pcp:material', nome: 'Material' },
+  { id: 'pcp:programacao', nome: 'Programação (semanas e dias; quem tem pode alterar)' },
+  { id: 'pcp:status', nome: 'Programação Status' },
+  { id: 'pcp:resumo', nome: 'Resumo' },
+  { id: 'pcp:calendario', nome: 'Calendário' },
+  { id: 'pcp:cancelados', nome: 'Cancelados' },
+  { id: 'pcp:agente', nome: 'Agente IA e Assistente PCP' },
+  { id: 'pcp:impressas', nome: 'Ordens impressas' },
+  { id: 'pcp:listas', nome: 'Listas Programação PCP' },
 ];
 
 export const MODULOS = [
@@ -33,7 +48,7 @@ export const MODULOS = [
   { id: 'financeiro', nome: 'Dashboard Financeiro' },
   { id: 'producao', nome: 'Produção' },
   { id: 'dashboard-estoque', nome: 'Dashboard — Estoque (almoxarifado)' },
-  { id: 'dashboard-programacao', nome: 'Dashboard — Programação PCP' },
+  { id: 'dashboard-programacao', nome: 'Dashboard — Programação PCP', submodulos: SUBMODULOS_PCP },
   { id: 'dashboard-organograma', nome: 'Dashboard — Organograma da fábrica' },
   { id: 'dashboard-credix', nome: 'Dashboard — Credix (carteiras, clientes e loja com PIX)' },
   { id: 'dashboard-ordem-servico', nome: 'Dashboard — Ordem de Serviço (cria ordens no Nomus)' },

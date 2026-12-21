@@ -34,7 +34,7 @@ import { obterDadosPlanilhaSac, atualizarDadosPlanilhaSac, iniciarAtualizacaoAut
 import * as lojasFotos from './lojasFotos';
 import { LOJAS, lojaDoVendedor, type LojaId } from './src/data/vendedorLoja';
 import { submoduloLojaVendas } from './src/modulos';
-import { loginHandler, logoutHandler, meHandler, exigirAutenticacao, exigirAdministrador, exigirPermissaoDeModulo, listarEmailsAdministradores, obterSessao } from './auth';
+import { loginHandler, logoutHandler, meHandler, exigirAutenticacao, exigirAdministrador, exigirPermissaoDeModulo, exigirVisaoDaProgramacao, listarEmailsAdministradores, obterSessao } from './auth';
 import { PREFIXO_PEDIDOS_PCP, proxyPedidosPcp } from './pedidosPcpProxy';
 import { filtroDosPedidosEmAberto } from './pedidosEmAbertoFiltro';
 import { ErroAtualizacaoGeral, estadoDaAtualizacaoGeral, iniciarAtualizacaoGeral } from './atualizacaoGeral';
@@ -312,6 +312,7 @@ async function startServer() {
     }
   });
   app.use('/api', exigirPermissaoDeModulo);
+  app.use('/api/dashboard/programacao', exigirVisaoDaProgramacao);
   // Dashboard > Pedidos > Pedidos em aberto (PCP): tela do projeto nomus-local, repassada já autenticada (ver pedidosPcpProxy.ts).
   app.use(PREFIXO_PEDIDOS_PCP, proxyPedidosPcp);
   app.use('/api/qualidade', criarRotasQualidade());
@@ -1362,8 +1363,9 @@ Contexto da GFERRO:
     }
   });
 
-  // Situação de cada pedido na fábrica (cores da Programação). Só números de pedido e setores.
-  app.get('/api/producao/andamento-pedidos', async (_req, res) => {
+  // Situação de cada pedido na fábrica (cores da Programação). Só números de pedido e setores. A tela da Programação PCP
+  // lê pela rota dela, que vale para quem tem qualquer visão (sem precisar do módulo Produção).
+  const andamentoDosPedidos = async (_req: express.Request, res: express.Response) => {
     try {
       const quadro = await getKanbanProducao(true);
       res.json({ pedidos: andamentoPorPedido(quadro), atualizadoEm: quadro.atualizadoEm });
@@ -1371,7 +1373,9 @@ Contexto da GFERRO:
       console.error('Erro ao buscar o andamento dos pedidos no Apontamento:', error);
       res.status(502).json({ error: 'Erro ao buscar dados do Apontamento de Produção' });
     }
-  });
+  };
+  app.get('/api/producao/andamento-pedidos', andamentoDosPedidos);
+  app.get('/api/dashboard/programacao/andamento-pedidos', andamentoDosPedidos);
 
   app.get('/api/pedidos-gestao', async (req, res) => {
     try {
