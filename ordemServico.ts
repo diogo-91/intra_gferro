@@ -41,7 +41,10 @@ async function nomus(metodo: 'GET' | 'POST', caminho: string, corpo?: unknown): 
       continue;
     }
     if (!resposta.ok) {
-      throw Object.assign(new ErroOrdemServico(`O Nomus respondeu ${resposta.status}${json?.descricao ? `: ${String(json.descricao).slice(0, 200)}` : ''}.`, 502), { statusNomus: resposta.status });
+      // O motivo de verdade vem em "erros" (ex.: nome de ordem repetido); a "descricao" só diz que não salvou.
+      const erros = (Array.isArray(json?.erros) ? json.erros : []).map((e: any) => e?.mensagem).filter(Boolean).join(' ');
+      const motivo = String(erros || json?.descricao || '').slice(0, 200).replace(/\.+$/, '');
+      throw Object.assign(new ErroOrdemServico(`O Nomus respondeu ${resposta.status}${motivo ? `: ${motivo}` : ''}.`, 502), { statusNomus: resposta.status });
     }
     return json;
   }

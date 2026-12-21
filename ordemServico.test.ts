@@ -46,7 +46,7 @@ test('busca o pedido, cria uma vez, registra e não repete sem confirmação', a
       let corpo = '';
       req.on('data', (p) => (corpo += p));
       req.on('end', () => {
-        if (falhar) return responder(falhar, { descricao: 'falhou' });
+        if (falhar) return responder(falhar, { descricao: 'falhou', erros: [{ mensagem: 'Já existe uma ordem com este nome.' }] });
         enviadas.push(JSON.parse(corpo));
         responder(200, { id: 9000 + enviadas.length, nome: `${enviadas.at(-1).nome} - 001` });
       });
@@ -96,7 +96,9 @@ test('busca o pedido, cria uma vez, registra e não repete sem confirmação', a
 
     await assert.rejects(criarOrdens({ numero: 2138, itens: [{ idItem: 4458, texto: 'x' }] }, quem), /já tem ordem/);
     falhar = 400;
-    assert.equal((await criarOrdens({ numero: 2138, itens: [{ idItem: 4458, texto: 'x' }], repetir: true }, quem))[0].status, 'erro');
+    const [recusada] = await criarOrdens({ numero: 2138, itens: [{ idItem: 4458, texto: 'x' }], repetir: true }, quem);
+    assert.equal(recusada.status, 'erro');
+    assert.equal(recusada.erro, 'O Nomus respondeu 400: Já existe uma ordem com este nome.');
     falhar = 500;
     assert.equal((await criarOrdens({ numero: 2138, itens: [{ idItem: 4458, texto: 'x' }], repetir: true }, quem))[0].status, 'incerta');
     assert.equal(enviadas.length, 1);
