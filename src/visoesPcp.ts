@@ -9,7 +9,7 @@ export function visoesDaRota(metodo: string, caminho: string): SubmoduloId[] {
   const rota = caminho.split('?')[0].replace(/^\/api\/dashboard\/programacao/, '').replace(/\/+$/, '');
   // Dados que toda visão usa.
   if (rota === '' || rota === '/atualizar-nomus' || rota === '/atualizacao' || rota === '/andamento-pedidos') return VISOES_PCP;
-  if (rota.startsWith('/assistente') || rota.startsWith('/agente')) return ['pcp:agente'];
+  if (rota.startsWith('/assistente') || rota.startsWith('/agente') || rota.startsWith('/rolagem')) return ['pcp:agente'];
   // A lista de ordens também alimenta a O.S. das Listas; marcar como impressa é só da aba Ordens impressas.
   if (rota.startsWith('/ordens-impressas')) return metodo.toUpperCase() === 'GET' ? ['pcp:impressas', 'pcp:listas'] : ['pcp:impressas'];
   if (rota.startsWith('/listas')) return ['pcp:listas'];

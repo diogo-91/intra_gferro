@@ -11,6 +11,8 @@ test('cada rota da Programação PCP exige a visão certa', () => {
   assert.deepEqual(visoesDaRota('POST', `${base}/atualizar-nomus`), VISOES_PCP);
   assert.deepEqual(visoesDaRota('POST', `${base}/agente`), ['pcp:agente']);
   assert.deepEqual(visoesDaRota('GET', `${base}/assistente/abc`), ['pcp:agente']);
+  assert.deepEqual(visoesDaRota('GET', `${base}/rolagem`), ['pcp:agente']);
+  assert.deepEqual(visoesDaRota('POST', `${base}/rolagem`), ['pcp:agente']);
   assert.deepEqual(visoesDaRota('GET', `${base}/ordens-impressas`), ['pcp:impressas', 'pcp:listas']);
   assert.deepEqual(visoesDaRota('PUT', `${base}/ordens-impressas/3634`), ['pcp:impressas']);
   assert.deepEqual(visoesDaRota('GET', `${base}/listas/cancelados`), ['pcp:listas']);

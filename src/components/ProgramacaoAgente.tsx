@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bot, Loader2, Play } from 'lucide-react';
 import { Resposta } from './ProgramacaoAssistente';
+import { ProgramacaoRolagem } from './ProgramacaoRolagem';
 
 // Programação PCP > Agente IA: o Grok trabalha sozinho no serviço de pedidos, escolhendo o dia dos pedidos que esperam
 // vaga. Aqui o PCP liga, desliga e acompanha o que ele fez.
@@ -53,6 +54,7 @@ export const ProgramacaoAgente: React.FC<{ aoMudar: () => void }> = ({ aoMudar }
 
   return (
     <div className="space-y-4">
+      <ProgramacaoRolagem aoMudar={aoMudar} />
       <section className="rounded-2xl bg-white p-5 ring-1 ring-black/[0.06]">
         <div className="flex flex-wrap items-center gap-4">
           <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${agente?.ligado ? 'bg-yellow-400' : 'bg-[#f3f2ef] text-[#9a978f]'}`}><Bot className="h-6 w-6" aria-hidden="true" /></span>

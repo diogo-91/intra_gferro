@@ -66,6 +66,13 @@ export function comandarAgente(acao: unknown, por: string): Promise<any> {
   return chamarServico('/api/programacao/agente', { acao, por });
 }
 
+// Rolagem automática (o que não entrou em produção no dia vai para o próximo dia aberto): situação, histórico e comandos.
+export const lerRolagem = (): Promise<any> => chamarServico('/api/programacao/rolagem');
+export function comandarRolagem(acao: unknown, por: string): Promise<any> {
+  if (acao !== 'ligar' && acao !== 'desligar' && acao !== 'rodar' && acao !== 'simular') throw Object.assign(new Error('Ação inválida.'), { status: 400 });
+  return chamarServico('/api/programacao/rolagem', { acao, por });
+}
+
 export async function lerProgramacaoDoMes(mes: string): Promise<ProgramacaoDoMes> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw Object.assign(new Error('Mês inválido.'), { status: 400 });
   return chamarServico(`/api/programacao?mes=${mes}`);

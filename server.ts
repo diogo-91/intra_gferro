@@ -16,7 +16,7 @@ import { lerPainelEstoque } from './estoque';
 import { manterMensagemDeErro } from './erroVisivel';
 import { cancelados, ErroCancelados } from './cancelados';
 import { ErroFluxoDeCaixa, fluxoDeCaixa } from './fluxoDeCaixa';
-import { andamentoDaPergunta, comandarAgente, lerAgente, descartarSemana, estadoDoAssistente, perguntarAoAssistente, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
+import { andamentoDaPergunta, comandarAgente, comandarRolagem, lerAgente, lerRolagem, descartarSemana, estadoDoAssistente, perguntarAoAssistente, gravarRegras, gravarSemana, iniciarAtualizacaoDoNomus, lerAtualizacaoDoNomus, lerPeriodoDaProgramacao, lerProgramacaoDoMes, restaurarRegras, transferirPedido } from './programacaoProducao';
 import { gerarPdfProgramacao } from './pdfProgramacao';
 import { andamentoPorPedido, comStatusDaFabrica } from './src/utils/andamentoPedidos';
 import { gerarPdfRankingVendedores } from './pdfRankingVendedores';
@@ -1095,6 +1095,14 @@ Contexto da GFERRO:
     const sessao = await obterSessao(req);
     if (!sessao) throw Object.assign(new Error('Não autenticado.'), { status: 401 });
     return comandarAgente(req.body?.acao, sessao.nome || nomePorEmail(sessao.email));
+  }));
+
+  // Programação PCP > Agente IA: rolagem automática (o que não entrou em produção no dia vai para o próximo dia aberto).
+  app.get('/api/dashboard/programacao/rolagem', doAssistente(() => lerRolagem()));
+  app.post('/api/dashboard/programacao/rolagem', doAssistente(async (req) => {
+    const sessao = await obterSessao(req);
+    if (!sessao) throw Object.assign(new Error('Não autenticado.'), { status: 401 });
+    return comandarRolagem(req.body?.acao, sessao.nome || nomePorEmail(sessao.email));
   }));
 
   // Edições da programação (semana gravada e regras): exigem o mesmo módulo; quem alterou fica registrado.

@@ -26,7 +26,7 @@ export const SUBMODULOS_PCP: readonly Submodulo[] = [
   { id: 'pcp:resumo', nome: 'Resumo' },
   { id: 'pcp:calendario', nome: 'Calendário' },
   { id: 'pcp:cancelados', nome: 'Cancelados' },
-  { id: 'pcp:agente', nome: 'Agente IA e Assistente PCP' },
+  { id: 'pcp:agente', nome: 'Agente IA, rolagem automática e Assistente PCP' },
   { id: 'pcp:impressas', nome: 'Ordens impressas' },
   { id: 'pcp:listas', nome: 'Listas Programação PCP' },
 ];
