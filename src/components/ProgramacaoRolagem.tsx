@@ -2,9 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CalendarClock, Eye, Loader2, Play } from 'lucide-react';
 
 // Programação PCP > Agente IA: rolagem automática. O pedido que o dia terminou sem entrar em produção vai para o próximo
-// dia aberto e o que já estava nele desce para o seguinte, sem mudar a ordem. Aqui o PCP confere, liga e acompanha.
+// dia aberto e o que já estava nele desce para o seguinte; depois a fila sobe para as folgas. Aqui o PCP confere, liga e
+// acompanha.
 
-interface Movimento { numero: number; codigo?: string; cliente?: string; de: string[]; para: string | null; motivo: 'atrasado' | 'empurrado' }
+interface Movimento { numero: number; codigo?: string; cliente?: string; de: string[]; para: string | null; motivo: 'atrasado' | 'empurrado' | 'puxado' }
 interface Rodada { id: number; em: string; motivo: string; resumo: string | null; movimentos: Movimento[] }
 interface Simulacao { desde: string; resumo: string; movimentos: Movimento[]; ignorados: number[] }
 interface Rolagem { ligada: boolean; desde: string | null; alteradoEm: string | null; alteradoPor: string; rodando: boolean; ultimaVerificacao: string | null; resultado?: string | null; rodadas: Rodada[]; simulacao?: Simulacao }
@@ -32,10 +33,11 @@ const Tabela: React.FC<{ movimentos: Movimento[] }> = ({ movimentos }) => (
   </div>
 );
 
-/** Os que ficaram atrasados aparecem sempre; os empurrados (podem ser muitos) ficam dobrados. */
+/** Os que ficaram atrasados aparecem sempre; os empurrados e os puxados (podem ser muitos) ficam dobrados. */
 const Movimentos: React.FC<{ movimentos: Movimento[] }> = ({ movimentos }) => {
   const atrasados = movimentos.filter((m) => m.motivo === 'atrasado');
   const empurrados = movimentos.filter((m) => m.motivo === 'empurrado');
+  const puxados = movimentos.filter((m) => m.motivo === 'puxado');
   return (
     <div className="mt-3 space-y-2">
       {atrasados.length > 0 && (<><p className="text-[11px] font-bold">Não ficaram prontos ({atrasados.length})</p><Tabela movimentos={atrasados} /></>)}
@@ -43,6 +45,12 @@ const Movimentos: React.FC<{ movimentos: Movimento[] }> = ({ movimentos }) => {
         <details className="rounded-lg bg-[#f3f2ef] px-3 py-2">
           <summary className="cursor-pointer text-[11px] font-bold">Desceram para abrir espaço ({empurrados.length})</summary>
           <div className="mt-2"><Tabela movimentos={empurrados} /></div>
+        </details>
+      )}
+      {puxados.length > 0 && (
+        <details className="rounded-lg bg-[#f3f2ef] px-3 py-2">
+          <summary className="cursor-pointer text-[11px] font-bold">Puxados para dias com folga ({puxados.length})</summary>
+          <div className="mt-2"><Tabela movimentos={puxados} /></div>
         </details>
       )}
     </div>
@@ -126,7 +134,8 @@ export const ProgramacaoRolagem: React.FC<{ aoMudar: () => void }> = ({ aoMudar 
       )}
       <p className="mt-3 border-t border-black/[0.06] pt-3 text-xs text-[#66635d]">
         O pedido de um dia que passou sem ficar pronto (o Apontamento não mostra todas as ordens dele na expedição) vai para o próximo dia útil, na frente do dia, e o que já estava lá desce
-        para o dia útil seguinte, e assim por diante. A ordem dos pedidos não muda, só as datas, e nenhum dia passa da capacidade.
+        para o dia útil seguinte, e assim por diante. Depois, a fila sobe para os dias com folga que ainda não foram para o corte: cada pedido, na ordem, vai
+        para o primeiro dia em que cabe; o que não cabe fica onde está, e um menor que vem depois pode ocupar o espaço. Nenhum dia passa da capacidade.
         Quem já está pronto não é mexido, e o pedido dividido em dias fica para o PCP transferir à mão. Se o Apontamento não responde, nada é movido.
       </p>
       {erro && (
